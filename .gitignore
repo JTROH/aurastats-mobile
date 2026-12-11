@@ -10,3 +10,4 @@ ios/App/Pods/
 **/xcuserdata/
 .wrangler/
 .scratch/
+*.bundle
