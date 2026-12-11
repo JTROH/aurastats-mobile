@@ -103,5 +103,59 @@ put("esd_masking",{"x":xs},{"outliers":esd(xs,2)})
 resid=np.concatenate([np.array(g)-np.mean(g) for g in (A,B,C)])
 put("resid_shapiro",{"groups":[A,B,C]},{"W":f(stats.shapiro(resid).statistic),"p":f(stats.shapiro(resid).pvalue)})
 
+
+# ---------- curves ----------
+def fourpl(x,b,t,le,h): return b+(t-b)/(1+10**((le-np.log10(x))*h))
+def fivepl(x,b,t,le,h,s): return b+(t-b)/(1+10**((le-np.log10(x))*h))**s
+conc=np.array([0.1,0.3,1,3,10,30,100,300]*3)
+resp=np.array([98.4,95.1,89.2,71.4,34.8,11.2,5.4,3.9,101.2,97.3,86.5,68.9,31.5,13.6,6.1,4.2,96.8,93.8,91.0,73.2,36.1,10.4,4.9,3.5])
+def inv4(y,p):
+    b,t,le,h=p[:4]; s=p[4] if len(p)>4 else 1
+    return 10**(le-np.log10(((t-b)/(y-b))**(1/s)-1)/h)
+def backcalc(y0,m,p,cov,df,s2y):
+    g=lambda pp,y: np.log10(inv4(y,pp))
+    g0=g(p,y0); grad=np.zeros(len(p))
+    for i in range(len(p)):
+        h=max(1e-7,abs(p[i])*1e-6); pp=p.copy(); pm=p.copy(); pp[i]+=h; pm[i]-=h; grad[i]=(g(pp,y0)-g(pm,y0))/(2*h)
+    hy=max(1e-9,abs(y0)*1e-6); dg=(g(p,y0+hy)-g(p,y0-hy))/(2*hy)
+    var=grad@cov@grad+dg*dg*s2y/m; t=stats.t.ppf(.975,df)
+    return [10**g0,10**(g0-t*np.sqrt(var)),10**(g0+t*np.sqrt(var))]
+for name,(model,np_,sig) in {"4pl_none":(fourpl,4,None),"4pl_1y2":(fourpl,4,"y2"),"5pl_none":(fivepl,5,None)}.items():
+    p0=[3,100,0.75,-1.3]+([1.0] if np_==5 else [])
+    sigma=None if sig is None else np.abs(resp)
+    p,cov=optimize.curve_fit(model,conc,resp,p0=p0,sigma=sigma,maxfev=50000)
+    # canonical bottom<=top for 4PL
+    df_=len(resp)-np_
+    w=np.ones_like(resp) if sig is None else 1/resp**2
+    s2=np.sum(w*(resp-model(conc,*p))**2)/df_
+    y0=50.0; s2y=s2 if sig is None else s2*y0**2
+    bc=backcalc(y0,2,p.copy(),cov,df_,s2y)
+    put(f"curve_{name}",{"x":conc.tolist(),"y":resp.tolist(),"model":"5PL" if np_==5 else "4PL","weighting":"1/Y2" if sig else "none","y0":y0,"m":2},
+        {"params":[f(v) for v in p],"se":[f(v) for v in np.sqrt(np.diag(cov))],"backcalc":[f(v) for v in bc]})
+
+# Linear / quadratic standard curves with weights (statsmodels WLS)
+bx=np.array([0,125,250,500,1000,1500,2000]*2,float)
+by=np.array([0.082,0.214,0.348,0.612,1.145,1.652,2.140,0.079,0.209,0.355,0.598,1.128,1.678,2.115])
+for name,(quad,wt) in {"lin":(False,None),"quad":(True,None),"lin_1x2":(False,"x2")}.items():
+    mask=bx>0 if wt else np.ones_like(bx,bool)
+    x=bx[mask]; y=by[mask]
+    X=np.column_stack([np.ones_like(x),x]+([x**2] if quad else []))
+    w=np.ones_like(x) if wt is None else 1/x**2
+    r=sm.WLS(y,X,weights=w).fit()
+    b=r.params; cov=r.cov_params(); s2=r.scale; df_=r.df_resid
+    y0=0.9; m=1
+    def inv(yv,bb):
+        if not quad: return (yv-bb[0])/bb[1]
+        c0,c1,c2=bb; d=c1*c1-4*c2*(c0-yv); r1=(-c1+np.sqrt(d))/(2*c2); r2=(-c1-np.sqrt(d))/(2*c2)
+        mid=(x.min()+x.max())/2; return min([r1,r2],key=lambda q: abs(q-mid))
+    x0=inv(y0,b); grad=np.zeros(len(b))
+    for i in range(len(b)):
+        h=max(1e-7,abs(b[i])*1e-6); bp=b.copy(); bm=b.copy(); bp[i]+=h; bm[i]-=h; grad[i]=(inv(y0,bp)-inv(y0,bm))/(2*h)
+    hy=max(1e-9,abs(y0)*1e-6); dg=(inv(y0+hy,b)-inv(y0-hy,b))/(2*hy)
+    s2y=s2 if wt is None else s2*x0**2
+    var=grad@cov@grad+dg*dg*s2y/m; t=stats.t.ppf(.975,df_)
+    put(f"std_{name}",{"x":x.tolist(),"y":y.tolist(),"model":"quadratic" if quad else "linear","weighting":"1/X2" if wt else "none","y0":y0},
+        {"beta":[f(v) for v in b],"se":[f(v) for v in np.sqrt(np.diag(cov))],"x0":f(x0),"ci":[f(x0-t*np.sqrt(var)),f(x0+t*np.sqrt(var))]})
+
 json.dump(OUT, open(os.path.join(os.path.dirname(__file__),"reference.json"),"w"), indent=1)
 print("wrote", len(OUT), "cases")
