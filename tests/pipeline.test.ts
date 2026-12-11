@@ -73,3 +73,11 @@ describe('analysis pipeline', () => {
     }
   });
 });
+
+import { sdUpperLimit } from '../src/components/PowerPlannerPanel';
+describe('pilot SD upper limit', () => {
+  it('matches the chi-square formula (scipy: sd*sqrt(df/chi2.ppf(0.2, df)))', () => {
+    // df=8: chi2.ppf(0.2, 8) = 4.593573612
+    expect(sdUpperLimit(1, 8)).toBeCloseTo(Math.sqrt(8 / 4.593573612056168), 6);
+  });
+});

@@ -1,16 +1,39 @@
 import React, { useState } from 'react';
 import { Calculator, Sliders } from 'lucide-react';
+import { chiSquareSF, solveMonotone } from '../core/distributions';
 import type { PowerConfig, PowerDesign } from '../core/types';
+
+/** Group summaries from a saved experiment, used as pilot data */
+export interface PilotSource {
+  id: string;
+  title: string;
+  groups: { name: string; mean: number; sd: number; n: number }[];
+}
 
 interface PowerPlannerPanelProps {
   config: PowerConfig;
   onChange: (next: PowerConfig) => void;
+  pilots?: PilotSource[];
+}
+
+/**
+ * Upper one-sided confidence limit of an SD (chi-square). A pilot SD from a handful of
+ * replicates is usually an underestimate; planning with its 80% upper bound protects power.
+ */
+export function sdUpperLimit(sd: number, df: number, level = 0.8): number {
+  // P(chi2_df < q) = 1 - level  ->  SD_upper = sd * sqrt(df / q)
+  const q = solveMonotone((x) => 1 - chiSquareSF(x, df) - (1 - level), 1e-8, df * 20 + 50);
+  return sd * Math.sqrt(df / q);
 }
 
 export const PowerPlannerPanel: React.FC<PowerPlannerPanelProps> = ({
   config,
   onChange,
+  pilots = [],
 }) => {
+  const [pilotNote, setPilotNote] = useState('');
+  const [pilotDf, setPilotDf] = useState(0);
+  const [inflate, setInflate] = useState(true);
   const [showDHelper, setShowDHelper] = useState(false);
   const [mean1, setMean1] = useState('10');
   const [mean2, setMean2] = useState('12');
@@ -19,12 +42,28 @@ export const PowerPlannerPanel: React.FC<PowerPlannerPanelProps> = ({
   const patch = (partial: Partial<PowerConfig>) =>
     onChange({ ...config, ...partial });
 
+  const loadPilot = (id: string) => {
+    const src = pilots.find((p) => p.id === id);
+    if (!src || src.groups.length < 2) return;
+    const [a, b] = src.groups;
+    const df = src.groups.reduce((s, g) => s + g.n - 1, 0);
+    const pooled = Math.sqrt(src.groups.reduce((s, g) => s + (g.n - 1) * g.sd * g.sd, 0) / df);
+    setMean1(String(Number(a.mean.toPrecision(4))));
+    setMean2(String(Number(b.mean.toPrecision(4))));
+    setPooledSd(String(Number(pooled.toPrecision(4))));
+    setPilotDf(df);
+    setPilotNote(
+      `From "${src.title}": ${a.name} vs ${b.name}, pooled SD ${pooled.toPrecision(3)} on ${df} df. Replace Mean 2 with the smallest difference that would matter scientifically, not the pilot's observed difference.`
+    );
+  };
+
   const applyMeansToD = () => {
     const m1 = Number(mean1);
     const m2 = Number(mean2);
-    const sd = Number(pooledSd);
+    const sdRaw = Number(pooledSd);
+    const sd = inflate && pilotDf >= 2 && sdRaw > 0 ? sdUpperLimit(sdRaw, pilotDf) : sdRaw;
     if (Number.isFinite(m1) && Number.isFinite(m2) && Number.isFinite(sd) && sd > 0) {
-      const d = Math.max(0.05, Math.min(3.0, Math.abs(m2 - m1) / sd));
+      const d = Math.max(0.05, Math.min(10, Math.abs(m2 - m1) / sd));
       patch({ effectSize: Number(d.toFixed(2)) });
       setShowDHelper(false);
     }
@@ -155,7 +194,7 @@ export const PowerPlannerPanel: React.FC<PowerPlannerPanelProps> = ({
               name="powerEffect"
               type="range"
               min={config.design === 'correlation' ? 0.05 : 0.1}
-              max={config.design === 'correlation' ? 0.9 : config.design === 'one_way_anova' ? 1.0 : 2.0}
+              max={config.design === 'correlation' ? 0.9 : config.design === 'one_way_anova' ? 2.0 : 5.0}
               step="0.05"
               style={{ width: '100%', accentColor: 'var(--accent)' }}
               value={config.effectSize}
@@ -181,6 +220,22 @@ export const PowerPlannerPanel: React.FC<PowerPlannerPanelProps> = ({
                 className="card"
                 style={{ background: 'var(--bg-elevated)', padding: 10, marginTop: 8, marginBottom: 0 }}
               >
+                {pilots.length > 0 && (
+                  <label style={{ display: 'block', marginBottom: 8 }}>
+                    <div className="metric-label">Pilot data from a saved experiment</div>
+                    <select className="select-input" style={{ width: '100%', marginTop: 3 }} defaultValue="" onChange={(e) => loadPilot(e.target.value)}>
+                      <option value="" disabled>
+                        Choose a group comparison…
+                      </option>
+                      {pilots.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {pilotNote && <div className="helper-text" style={{ marginBottom: 8 }}>{pilotNote}</div>}
                 <div className="metrics-grid">
                   <label>
                     <div className="metric-label">Mean 1</div>
@@ -219,6 +274,13 @@ export const PowerPlannerPanel: React.FC<PowerPlannerPanelProps> = ({
                     />
                   </label>
                 </div>
+                {pilotDf >= 2 && (
+                  <label className="helper-text" style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '6px 0' }}>
+                    <input type="checkbox" checked={inflate} onChange={(e) => setInflate(e.target.checked)} />
+                    Plan with the 80% upper confidence limit of the pilot SD (
+                    {Number(pooledSd) > 0 ? sdUpperLimit(Number(pooledSd), pilotDf).toPrecision(3) : '—'}); small pilots underestimate SD
+                  </label>
+                )}
                 <button type="button" className="btn btn-sm btn-primary" onClick={applyMeansToD}>
                   Calculate &amp; Apply d
                 </button>

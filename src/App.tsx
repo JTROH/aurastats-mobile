@@ -130,6 +130,25 @@ export const App: React.FC = () => {
   // Every mode goes through one parser + analysis pipeline (see core/pipeline.ts)
   const bundle = useMemo(() => runAnalysis(activeProject), [activeProject]);
 
+  // Group-comparison experiments offered as pilot data in the sample-size planner
+  const pilots = useMemo(
+    () =>
+      activeProject?.mode !== 'power'
+        ? []
+        : projects
+            .filter((p) => p.mode === 'group')
+            .map((p) => {
+              const g = runAnalysis(p).group;
+              return {
+                id: p.id,
+                title: p.title,
+                groups: (g?.descriptives ?? []).map((d, i) => ({ name: g!.groupNames[i], mean: d.mean, sd: d.sd, n: d.n })).filter((x) => x.n >= 2),
+              };
+            })
+            .filter((p) => p.groups.length >= 2),
+    [projects, activeProject?.mode]
+  );
+
   const activePowerConfig: PowerConfig = activeProject?.powerConfig ?? DEFAULT_POWER_CONFIG;
 
   const updateSpcSpec = (field: keyof SpcConfig, raw: string) => {
@@ -312,6 +331,7 @@ export const App: React.FC = () => {
             `}</style>
             {activeProject.mode === 'power' ? (
               <PowerPlannerPanel
+                pilots={pilots}
                 config={activePowerConfig}
                 onChange={(nextCfg) => updateActiveProject({ powerConfig: nextCfg })}
               />
