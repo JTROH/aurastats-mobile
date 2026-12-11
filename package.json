@@ -27,8 +27,8 @@
     "lucide-react": "^0.487.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tesseract.js": "^6.0.1",
-    "xlsx": "^0.18.5"
+    "read-excel-file": "^9.3.25",
+    "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@capacitor/android": "^7.0.0",
@@ -39,6 +39,6 @@
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.8.2",
     "vite": "^6.2.0",
-    "vitest": "^3.0.9"
+    "vitest": "^5.1.2"
   }
 }

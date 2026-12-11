@@ -3,7 +3,7 @@
  * plus lab-bench Serial Dilution Auto-Fill helper.
  */
 
-import * as XLSX from 'xlsx';
+
 import type { DataCell, DataColumn } from './types';
 
 let colSeq = 1;
@@ -119,16 +119,19 @@ export function transposeMatrix(matrix: string[][]): string[][] {
 /** Parse an uploaded CSV, TSV, or Excel (.xlsx/.xls) File into a 2D matrix */
 export async function parseSpreadsheetFile(file: File): Promise<string[][]> {
   const ext = file.name.toLowerCase().split('.').pop() || '';
-  if (ext === 'xlsx' || ext === 'xls') {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const firstSheet = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json<(string | number | null)[]>(firstSheet, {
-      header: 1,
-      defval: '',
-    });
+  if (ext === 'xls') {
+    throw new Error('Legacy .xls files are not supported. In Excel use File → Save As → .xlsx (or CSV) and import again.');
+  }
+  if (ext === 'xlsx') {
+    // read-excel-file: small, maintained, no known CVEs (replaces SheetJS 0.18.5). Loaded on demand.
+    const { readSheet } = await import('read-excel-file/browser');
+    const rows = (await readSheet(file)) as unknown as unknown[][]; // first sheet
     return rows
-      .map((r) => r.map((v) => (v === null || v === undefined ? '' : String(v).trim())))
+      .map((r) =>
+        r.map((v) =>
+          v === null || v === undefined ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim()
+        )
+      )
       .filter((r) => r.some((cell) => cell !== ''));
   }
 

@@ -7,7 +7,7 @@
  */
 
 import { preprocessImageForOcr, type CropRect } from './onDeviceOcr';
-import { annotateTableAnomalies, cleanLabToken, ocrRowsToCSV } from './tableCluster';
+import { annotateTableAnomalies, cellFromToken, ocrRowsToCSV } from './tableCluster';
 import type { OcrCellResult, OcrSettings, OcrTableResult } from './types';
 
 const EXTRACTION_PROMPT = `You are a scientific laboratory data transcription assistant.
@@ -15,7 +15,7 @@ Extract the tabular data from this photo of a lab notebook, printed readout, or 
 Rules:
 1. Return a clean rectangular 2D grid of cells ("rows") where row 0 is the column headers (infer concise headers like "Control", "Treated", "Conc", "Rep1" only if none are printed).
 2. Ignore crossed-out handwritten values.
-3. Preserve decimal points and negative signs accurately. Strip measurement units from numeric cells (put units in the column header instead, e.g. "Conc (uM)").
+3. Preserve decimal points, decimal commas, thousands separators and negative signs exactly as written; do not convert or reformat numbers. Keep any unit written next to a number (e.g. "10 uM") so mixed units can be detected.
 4. For each cell, estimate your transcription confidence from 0.0 to 1.0 (use < 0.75 if handwriting is ambiguous or blurry).
 5. Return ONLY valid JSON matching the schema.`;
 
@@ -54,7 +54,7 @@ export async function runGeminiFlashTableOcr(
   if (hasProxy) {
     const resp = await fetch(settings.proxyUrl.trim(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-App-Token': (settings.proxyToken || '').trim() },
       body: JSON.stringify({
         imageBase64: base64Data,
         mimeType: 'image/jpeg',
@@ -68,11 +68,12 @@ export async function runGeminiFlashTableOcr(
     parsed = (await resp.json()) as GeminiStructuredPayload;
   } else {
     const model = settings.geminiModel || 'gemini-2.5-flash';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.geminiApiKey.trim())}`;
+    // Key in a header, not the URL, so it does not end up in proxy or server logs
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const resp = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiApiKey.trim() },
       body: JSON.stringify({
         contents: [
           {
@@ -134,13 +135,9 @@ export async function runGeminiFlashTableOcr(
   onProgress?.(85, 'Running automated decimal & confidence checks…');
 
   const rawRows: OcrCellResult[][] = (parsed.rows || []).map((row) =>
-    row.map((cell) => ({
-      value: cleanLabToken(String(cell.value ?? '')),
-      confidence:
-        typeof cell.confidence === 'number'
-          ? Math.max(0, Math.min(1, cell.confidence))
-          : 0.9,
-    }))
+    row.map((cell) =>
+      cellFromToken(String(cell.value ?? ''), typeof cell.confidence === 'number' ? Math.max(0, Math.min(1, cell.confidence)) : 0.9)
+    )
   );
 
   const { rows, suggestedMode, notes } = annotateTableAnomalies(rawRows);

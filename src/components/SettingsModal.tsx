@@ -133,6 +133,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <label>
                 <div className="metric-label" style={{ marginBottom: 4 }}>
+                  Proxy App Token (the APP_TOKEN secret set on the Worker)
+                </div>
+                <input
+                  className="text-input"
+                  type="password"
+                  style={{ width: '100%' }}
+                  placeholder="required by the proxy"
+                  value={draft.proxyToken ?? ''}
+                  onChange={(e) => setDraft({ ...draft, proxyToken: e.target.value })}
+                />
+              </label>
+
+              <label>
+                <div className="metric-label" style={{ marginBottom: 4 }}>
                   OR Lab / Personal Gemini API Key (Stored locally on device only)
                 </div>
                 <input

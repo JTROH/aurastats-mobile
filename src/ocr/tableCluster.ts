@@ -9,29 +9,57 @@ import { firstRowLooksLikeHeader } from '../core/csv';
 import type { AnalysisMode } from '../core/types';
 import type { NormalizedBBox, OcrCellResult, OcrWordBox } from './types';
 
-/** Normalize common OCR confusions inside numeric-looking lab tokens */
-export function cleanLabToken(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
+const UNIT_RE = /(µM|uM|nM|mM|pM|M|mg\/mL|ug\/mL|µg\/mL|ng\/mL|pg\/mL|mg|ug|µg|ng|mL|uL|µL|%)$/i;
 
-  // If token is mostly digits with common OCR letter typos (O->0, l/I->1, S->5)
+export interface CleanToken {
+  value: string;
+  /** Unit that was attached to the number and removed (kept so mixed units can be flagged) */
+  unit?: string;
+  /** "1,450": thousands separator or decimal comma? Left as typed for the scientist to resolve */
+  ambiguous?: boolean;
+}
+
+/**
+ * Normalize common OCR confusions inside numeric-looking lab tokens (O→0, l/I→1),
+ * remember any unit that was attached, and never guess on an ambiguous separator.
+ */
+export function cleanLabTokenDetailed(raw: string): CleanToken {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: '' };
+
   const digitCount = (trimmed.match(/\d/g) || []).length;
-  if (digitCount >= 1 && /^[0-9.,\-+eE\sOlIS%µuMnmgL/]+$/.test(trimmed)) {
-    // Strip trailing units like %, uM, nM, mg/mL when attached to a number
-    let candidate = trimmed.replace(/(?:µM|uM|nM|mM|mg\/mL|ug\/mL|ng\/mL|%)$/i, '').trim();
+  if (digitCount >= 1 && /^[0-9.,\-+eE\sOlIS%µuMnmgpL/]+$/.test(trimmed)) {
+    const unitMatch = trimmed.match(UNIT_RE);
+    const unit = unitMatch ? unitMatch[1] : undefined;
+    let candidate = (unit ? trimmed.slice(0, -unit.length) : trimmed).trim();
     const typoLetters = (candidate.match(/[OlI]/g) || []).length;
-    if (/^[0-9.,\-+OlI]+$/.test(candidate) && typoLetters <= 2 && digitCount >= 1) {
+    if (/^[0-9.,\-+OlI]+$/.test(candidate) && typoLetters <= 2) {
       candidate = candidate.replace(/O/g, '0').replace(/[lI]/g, '1');
-      // Convert single decimal comma (e.g. "1,45") to dot
-      if (/^-?\d+,\d+$/.test(candidate)) {
-        candidate = candidate.replace(',', '.');
-      }
-      if (!Number.isNaN(Number(candidate))) {
-        return candidate;
-      }
+      // "1,450" could be 1450 (thousands) or 1.450 (decimal comma): do not guess
+      if (/^-?\d{1,3},\d{3}$/.test(candidate)) return { value: candidate, unit, ambiguous: true };
+      // "1,45" / "12,5": a single decimal comma with 1-2 or 4+ decimals is unambiguous
+      if (/^-?\d+,\d+$/.test(candidate)) candidate = candidate.replace(',', '.');
+      if (!Number.isNaN(Number(candidate))) return { value: candidate, unit };
     }
   }
-  return trimmed;
+  return { value: trimmed };
+}
+
+/** Back-compatible string form */
+export function cleanLabToken(raw: string): string {
+  return cleanLabTokenDetailed(raw).value;
+}
+
+/** Cell from a raw token, carrying the unit and an ambiguity warning */
+export function cellFromToken(raw: string, confidence: number, bbox?: NormalizedBBox): OcrCellResult {
+  const t = cleanLabTokenDetailed(raw);
+  return {
+    value: t.value,
+    confidence,
+    bbox,
+    unit: t.unit,
+    warning: t.ambiguous ? `Ambiguous separator: "${t.value}" could be ${t.value.replace(',', '')} or ${t.value.replace(',', '.')}. Edit to confirm.` : undefined,
+  };
 }
 
 /** Cluster normalized OCR word boxes into a 2D table preserving blank cells */
@@ -147,14 +175,11 @@ export function clusterWordsIntoTable(words: OcrWordBox[]): OcrCellResult[][] {
         }
       }
 
-      const cleaned = cleanLabToken(item.text);
+      const cell = cellFromToken(item.text, item.confidence, item.bbox);
+      const cleaned = cell.value;
       const existing = slots[bestCol];
       if (!existing.value) {
-        slots[bestCol] = {
-          value: cleaned,
-          confidence: item.confidence,
-          bbox: item.bbox,
-        };
+        slots[bestCol] = cell;
       } else {
         slots[bestCol] = {
           value: `${existing.value} ${cleaned}`.trim(),
@@ -240,7 +265,7 @@ export function annotateTableAnomalies(rows: OcrCellResult[][]): {
       const cell = padded[r][c];
       if (!cell.value) continue;
 
-      if (cell.confidence < 0.8) {
+      if (cell.confidence < 0.8 && !cell.warning) {
         lowConfCount++;
         cell.warning = `Low OCR confidence (${Math.round(cell.confidence * 100)}%) — tap to verify`;
       }
@@ -268,6 +293,28 @@ export function annotateTableAnomalies(rows: OcrCellResult[][]): {
       }
     }
   }
+
+  // Units: removed from numbers, so they must agree within a column and belong in the header
+  for (let c = 0; c < numCols; c++) {
+    const units = new Set<string>();
+    for (let r = startRow; r < padded.length; r++) {
+      const u = padded[r][c].unit;
+      if (u) units.add(u.replace('µ', 'u').toLowerCase());
+    }
+    const header = hasHeader ? padded[0][c]?.value ?? `column ${c + 1}` : `column ${c + 1}`;
+    if (units.size > 1) {
+      for (let r = startRow; r < padded.length; r++) {
+        if (padded[r][c].unit) padded[r][c].warning = `Mixed units in this column (${[...units].join(', ')}): value NOT converted (${padded[r][c].unit})`;
+      }
+      notes.push(`Column "${header}" mixes units (${[...units].join(', ')}). Convert to one unit before analysis.`);
+    } else if (units.size === 1) {
+      const u = [...units][0];
+      if (!header.toLowerCase().replace('µ', 'u').includes(u)) notes.push(`Unit "${u}" was removed from the numbers in "${header}"; add it to the column header.`);
+    }
+  }
+  let ambiguousCount = 0;
+  padded.forEach((row) => row.forEach((cell) => cell.warning?.startsWith('Ambiguous separator') && ambiguousCount++));
+  if (ambiguousCount) notes.push(`${ambiguousCount} value(s) like "1,450" are ambiguous (thousands or decimal comma) and are left out until you edit them.`);
 
   if (decimalWarnCount > 0) {
     notes.push(

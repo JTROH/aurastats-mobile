@@ -223,7 +223,7 @@ export const App: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".csv,.tsv,.txt,.xlsx,.xls"
+        accept=".csv,.tsv,.txt,.xlsx"
         style={{ display: 'none' }}
         onChange={handleFileImport}
       />
@@ -401,7 +401,25 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
+                <div className="divider-row" style={{ marginBottom: 8, justifyContent: 'flex-end' }}>
+                  <label className="helper-text" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    Decimal separator
+                    <select
+                      className="select-input"
+                      style={{ fontSize: 12, padding: '3px 6px' }}
+                      value={activeProject.numberFormat ?? 'auto'}
+                      onChange={(e) => updateActiveProject({ numberFormat: e.target.value as ExperimentProject['numberFormat'] })}
+                      aria-label="Decimal separator"
+                    >
+                      <option value="auto">Auto (flag 1,450)</option>
+                      <option value="dot">1,234.5 (dot)</option>
+                      <option value="comma">1.234,5 (comma)</option>
+                    </select>
+                  </label>
+                </div>
+
                 <DataGrid
+                  numberFormat={activeProject.numberFormat ?? 'auto'}
                   mode={activeProject.mode}
                   columns={activeProject.columns}
                   onChange={(cols) => updateActiveProject({ columns: cols })}

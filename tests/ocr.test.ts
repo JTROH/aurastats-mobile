@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   annotateTableAnomalies,
+  cellFromToken,
   cleanLabToken,
+  cleanLabTokenDetailed,
   clusterWordsIntoTable,
   ocrRowsToCSV,
 } from '../src/ocr/tableCluster';
@@ -14,6 +16,23 @@ describe('Image-to-CSV Table Reconstruction & Anomaly Guardrails', () => {
     expect(cleanLabToken('10.5uM')).toBe('10.5');
     expect(cleanLabToken('1,45')).toBe('1.45');
     expect(cleanLabToken('Control')).toBe('Control');
+  });
+
+  it('never guesses on "1,450" and keeps units so mixed units can be flagged', () => {
+    expect(cleanLabTokenDetailed('1,450')).toEqual({ value: '1,450', unit: undefined, ambiguous: true });
+    expect(cleanLabTokenDetailed('12,5')).toEqual({ value: '12.5', unit: undefined });
+    expect(cleanLabTokenDetailed('10 nM')).toEqual({ value: '10', unit: 'nM' });
+    const raw = [
+      [{ value: 'Conc', confidence: 1 }, { value: 'Signal', confidence: 1 }],
+      [cellFromToken('10 nM', 0.95), cellFromToken('1,450', 0.95)],
+      [cellFromToken('1 uM', 0.95), cellFromToken('1,2', 0.95)],
+      [cellFromToken('100 nM', 0.95), cellFromToken('1,3', 0.95)],
+    ];
+    const { rows, notes } = annotateTableAnomalies(raw);
+    expect(rows[1][0].warning).toContain('Mixed units');
+    expect(rows[1][1].warning).toContain('Ambiguous separator');
+    expect(notes.some((n) => n.includes('mixes units'))).toBe(true);
+    expect(notes.some((n) => n.includes('ambiguous'))).toBe(true);
   });
 
   it('clusters 2D OCR word bounding boxes into aligned columns with blank cells preserved', () => {

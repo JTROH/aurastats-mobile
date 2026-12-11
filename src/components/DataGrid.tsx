@@ -47,11 +47,12 @@ const MODE_HINT: Partial<Record<AnalysisMode, string>> = {
 
 interface DataGridProps {
   mode: AnalysisMode;
+  numberFormat?: 'auto' | 'dot' | 'comma';
   columns: DataColumn[];
   onChange: (cols: DataColumn[]) => void;
 }
 
-export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) => {
+export const DataGrid: React.FC<DataGridProps> = ({ mode, numberFormat = 'auto', columns, onChange }) => {
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [showDilution, setShowDilution] = useState(false);
   const [topConc, setTopConc] = useState('100');
@@ -71,7 +72,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
       if (isLabelColumn(mode, colIdx)) return { desc: null, outlierRows: new Set<number>(), label: true };
       col.cells.forEach((cell, r) => {
         if (cell.excluded) return;
-        const parsed = parseNumericCell(cell.value);
+        const parsed = parseNumericCell(cell.value, numberFormat);
         if (parsed.status === 'ok' && parsed.value !== null) includedPairs.push({ row: r, val: parsed.value });
       });
       const vals = includedPairs.map((p) => p.val);
@@ -82,7 +83,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
       const outlierRows = new Set(flags.map((f) => includedPairs[f.index]?.row));
       return { desc, outlierRows, label: false };
     });
-  }, [columns, mode]);
+  }, [columns, mode, numberFormat]);
 
   const updateCell = (colIdx: number, rowIdx: number, value: string) => {
     const next = columns.map((c, ci) => {
