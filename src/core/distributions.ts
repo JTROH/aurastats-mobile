@@ -294,7 +294,7 @@ export function integrateOverChiScale(df: number, g: (s: number) => number): num
   const sd = 1 / Math.sqrt(2 * df);
   const lo = Math.max(0, 1 - 12 * sd);
   const hi = 1 + 14 * sd + (df < 10 ? 2 : 0);
-  const nSeg = 16;
+  const nSeg = df < 4 ? 12 : 8;
   const width = (hi - lo) / nSeg;
   let total = 0;
   for (let seg = 0; seg < nSeg; seg++) {
@@ -418,18 +418,43 @@ export function studentizedRangePValue(q: number, k: number, df: number): number
   return Math.max(0, Math.min(1, 1 - cdf));
 }
 
+/**
+ * Find x in [lo, hi] with f(x) = 0 for a monotone f, using the Illinois variant of
+ * regula falsi (superlinear, typically 6-10 evaluations instead of ~60 for bisection).
+ */
+export function solveMonotone(f: (x: number) => number, lo: number, hi: number, tol = 1e-9): number {
+  let flo = f(lo);
+  let fhi = f(hi);
+  if (flo === 0) return lo;
+  if (fhi === 0) return hi;
+  let side = 0;
+  let x = lo;
+  for (let i = 0; i < 100; i++) {
+    x = (lo * fhi - hi * flo) / (fhi - flo);
+    if (!Number.isFinite(x) || x <= Math.min(lo, hi) || x >= Math.max(lo, hi)) x = 0.5 * (lo + hi);
+    const fx = f(x);
+    if (Math.abs(hi - lo) < tol * Math.max(1, Math.abs(x)) || fx === 0) break;
+    if (fx * fhi > 0) {
+      hi = x;
+      fhi = fx;
+      if (side === -1) flo /= 2;
+      side = -1;
+    } else {
+      lo = x;
+      flo = fx;
+      if (side === 1) fhi /= 2;
+      side = 1;
+    }
+  }
+  return x;
+}
+
 /** Inverse studentized range: q such that P(Q > q) = alpha */
 export function studentizedRangeInv(alpha: number, k: number, df: number): number {
-  let lo = 0;
-  let hi = 10;
+  let hi = 6;
   while (studentizedRangePValue(hi, k, df) > alpha && hi < 1e4) hi *= 2;
-  for (let i = 0; i < 70; i++) {
-    const mid = 0.5 * (lo + hi);
-    if (studentizedRangePValue(mid, k, df) > alpha) lo = mid;
-    else hi = mid;
-    if (hi - lo < 1e-9) break;
-  }
-  return 0.5 * (lo + hi);
+  // work on log p for a well-conditioned root
+  return solveMonotone((q) => Math.log(Math.max(1e-300, studentizedRangePValue(q, k, df))) - Math.log(alpha), 1e-6, hi, 1e-10);
 }
 
 /**
@@ -545,16 +570,9 @@ export function dunnettPValue(t: number, lambdas: number[], df: number): number 
 
 /** Two-sided Dunnett critical value for familywise alpha */
 export function dunnettCritical(alpha: number, lambdas: number[], df: number): number {
-  let lo = 0;
   let hi = 4;
   while (dunnettPValue(hi, lambdas, df) > alpha && hi < 1e3) hi *= 2;
-  for (let i = 0; i < 60; i++) {
-    const mid = 0.5 * (lo + hi);
-    if (dunnettPValue(mid, lambdas, df) > alpha) lo = mid;
-    else hi = mid;
-    if (hi - lo < 1e-7) break;
-  }
-  return 0.5 * (lo + hi);
+  return solveMonotone((t) => Math.log(Math.max(1e-300, dunnettPValue(t, lambdas, df))) - Math.log(alpha), 1e-6, hi, 1e-9);
 }
 
 /** Holm step-down adjustment; returns adjusted p-values in the original order */

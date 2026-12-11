@@ -28,7 +28,7 @@ const g1 = [2.0, 4.0, 4.0, 5.0, 4.0, 5.0, 7.0, 8.0];
 const g2 = [1.0, 2.0, 2.0, 4.0, 3.0, 2.0, 5.0, 4.0];
 const g3 = [5.0, 6.0, 7.0, 8.0, 6.0, 7.0, 9.0, 10.0];
 
-suite('AuraStats Core Engine — Validated against SciPy 1.17.0', () => {
+suite('AuraStats Core Engine — legacy golden values', () => {
   it('computes exact small-df t critical values', () => {
     expect(tCriticalValue(1, 0.05)).toBeCloseTo(12.70620474, 5);
     expect(tCriticalValue(2, 0.05)).toBeCloseTo(4.30265273, 5);
@@ -96,7 +96,7 @@ suite('AuraStats Core Engine — Validated against SciPy 1.17.0', () => {
     expect(tp.pValue).toBeCloseTo(0.00113, 4);
 
     const mw = mannWhitneyU(g1, g2)!;
-    expect(mw.stat).toBeCloseTo(12.5, 4);
+    expect(mw.stat).toBeCloseTo(51.5, 4); // SciPy convention: U of the first sample
     expect(mw.pValue).toBeCloseTo(0.04063, 4);
 
     const wx = wilcoxonSignedRank(g1, g2)!;
@@ -129,8 +129,8 @@ suite('AuraStats Core Engine — Validated against SciPy 1.17.0', () => {
 
   it('runs automated group recommendation pipeline', () => {
     const report = analyzeGroups([g1, g2, g3], ['Ctrl', 'Low', 'High'], 'auto');
-    expect(report.recommendedTest).toBe('anova');
-    expect(report.result?.testName).toBe('One-Way ANOVA');
+    expect(report.recommendedTest).toBe('welch_anova');
+    expect(report.result?.testName).toBe("Welch's ANOVA");
     expect(report.guardrails.length).toBeGreaterThan(0);
   });
 

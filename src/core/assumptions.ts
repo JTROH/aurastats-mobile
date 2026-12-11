@@ -5,11 +5,12 @@
  */
 
 import {
-  chiSquareCDF,
-  fCDF,
-  normalCDF,
+  chiSquareSF,
+  fSF,
   normalInvCDF,
+  normalSF,
   studentTCDF,
+  studentTInvCDF,
   tCriticalValue,
 } from './distributions';
 import type {
@@ -128,10 +129,10 @@ export function shapiroWilk(arr: number[]): NormalityResult {
   if (range === 0) {
     return {
       method: 'Shapiro-Wilk',
-      stat: 1,
-      pValue: 1,
-      isNormal: true,
-      message: 'All values are identical (zero variance)',
+      stat: NaN,
+      pValue: NaN,
+      isNormal: null,
+      message: 'All values are identical (zero variance): normality cannot be assessed',
     };
   }
 
@@ -244,7 +245,7 @@ export function shapiroWilk(arr: number[]): NormalityResult {
   }
 
   const z = (y - mu) / sigma;
-  const pValue = Math.max(0, Math.min(1, 1 - normalCDF(z)));
+  const pValue = Math.max(0, Math.min(1, normalSF(z)));
 
   return {
     method: 'Shapiro-Wilk',
@@ -320,7 +321,7 @@ export function dagostinoPearson(arr: number[]): NormalityResult {
   const Z2 = (1 - 2 / (9 * A) - cubeRoot) / Math.sqrt(2 / (9 * A));
 
   const K2 = Z1 * Z1 + Z2 * Z2;
-  const pValue = Math.max(0, Math.min(1, 1 - chiSquareCDF(K2, 2)));
+  const pValue = Math.max(0, Math.min(1, chiSquareSF(K2, 2)));
 
   return {
     method: "D'Agostino-Pearson",
@@ -377,16 +378,17 @@ export function leveneTest(
   const msBetween = ssBetween / dfBetween;
   const msWithin = ssWithin / dfWithin;
   const stat = msWithin === 0 ? 0 : msBetween / msWithin;
-  const pValue = msWithin === 0 ? 1 : Math.max(0, Math.min(1, 1 - fCDF(stat, dfBetween, dfWithin)));
+  const pValue = msWithin === 0 ? NaN : Math.max(0, Math.min(1, fSF(stat, dfBetween, dfWithin)));
 
   return {
     stat,
     dfBetween,
     dfWithin,
     pValue,
-    equalVariance: pValue > 0.05,
-    message:
-      pValue > 0.05
+    equalVariance: Number.isFinite(pValue) ? pValue > 0.05 : null,
+    message: !Number.isFinite(pValue)
+      ? 'Variance test undefined: no spread in absolute deviations'
+      : pValue > 0.05
         ? `Variances appear homogeneous (Levene F = ${stat.toFixed(3)}, p = ${pValue.toFixed(4)})`
         : `Unequal variances detected (Levene F = ${stat.toFixed(3)}, p = ${pValue.toFixed(4)})`,
   };
@@ -452,3 +454,84 @@ export function grubbsOutliers(arr: number[], alpha = 0.05): OutlierFlag[] {
 
   return flags;
 }
+
+export interface EsdOutlier {
+  index: number;
+  value: number;
+  /** R_i test statistic at the step this point was removed */
+  stat: number;
+  /** lambda_i critical value */
+  crit: number;
+}
+
+export interface EsdResult {
+  ran: boolean;
+  reason?: string;
+  outliers: EsdOutlier[];
+  maxTested: number;
+}
+
+/**
+ * Rosner's generalized ESD (extreme Studentized deviate) many-outlier test.
+ * Unlike iterated Grubbs it is not fooled by masking: it computes R_1..R_r and
+ * declares the largest i with R_i > lambda_i, so two adjacent outliers are found together.
+ * Refuses to run below n = 7, where outlier tests have essentially no reliability.
+ */
+export function generalizedESD(arr: number[], alpha = 0.05, maxOutliers?: number): EsdResult {
+  const n = arr.length;
+  if (n < 7) {
+    return {
+      ran: false,
+      reason: `n = ${n}: outlier tests are not reliable below n = 7, so none was run. Judge unusual values by assignable cause (pipetting, bubble, edge well), not by a test.`,
+      outliers: [],
+      maxTested: 0,
+    };
+  }
+  const r = Math.max(1, Math.min(maxOutliers ?? Math.floor(n / 4), n - 3));
+  const work = arr.map((value, index) => ({ value, index }));
+  const steps: EsdOutlier[] = [];
+  let lastSig = -1;
+  for (let i = 1; i <= r; i++) {
+    const vals = work.map((w) => w.value);
+    const m = mean(vals);
+    const s = stdDev(vals, true);
+    if (!(s > 0)) break;
+    let pos = 0;
+    let maxDev = -1;
+    for (let j = 0; j < vals.length; j++) {
+      const d = Math.abs(vals[j] - m);
+      if (d > maxDev) {
+        maxDev = d;
+        pos = j;
+      }
+    }
+    const R = maxDev / s;
+    const nn = n - i + 1;
+    const p = 1 - alpha / (2 * nn);
+    const t = studentTInvCDF(p, nn - 2);
+    const lambda = ((nn - 1) * t) / Math.sqrt((nn - 2 + t * t) * nn);
+    const removed = work.splice(pos, 1)[0];
+    steps.push({ index: removed.index, value: removed.value, stat: R, crit: lambda });
+    if (R > lambda) lastSig = i;
+  }
+  return { ran: true, outliers: lastSig > 0 ? steps.slice(0, lastSig) : [], maxTested: r };
+}
+
+/**
+ * Normality diagnostic on pooled residuals (all observations, not per tiny group).
+ * Returns 'Insufficient n' below 8 residuals instead of a meaningless "pass".
+ */
+export function residualNormality(residuals: number[]): NormalityResult {
+  const finite = residuals.filter((v) => Number.isFinite(v));
+  if (finite.length < 8) {
+    return {
+      method: 'Insufficient n',
+      stat: NaN,
+      pValue: NaN,
+      isNormal: null,
+      message: `Only ${finite.length} residuals: too few to assess normality. This is not a pass; rely on how this assay usually behaves.`,
+    };
+  }
+  return shapiroWilk(finite);
+}
+

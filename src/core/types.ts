@@ -1,4 +1,4 @@
-export type AnalysisMode = 'group' | 'curve' | 'linear' | 'spc' | 'power';
+export type AnalysisMode = 'group' | 'twoway' | 'curve' | 'linear' | 'ddct' | 'doe' | 'spc' | 'power';
 
 export type GroupTestChoice =
   | 'auto'
@@ -7,12 +7,47 @@ export type GroupTestChoice =
   | 'paired'
   | 'mann_whitney'
   | 'wilcoxon'
+  | 'tost'
+  | 'welch_anova'
   | 'anova'
-  | 'kruskal';
+  | 'dunnett'
+  | 'welch_control'
+  | 'kruskal'
+  | 'rm_anova'
+  | 'friedman';
+
+/** How rows relate across columns */
+export type GroupDesign = 'independent' | 'paired';
+/** Which pairwise comparisons the scientist actually cares about */
+export type GroupComparison = 'all_pairs' | 'vs_control';
+export type GroupTransform = 'none' | 'log10';
+
+export interface GroupOptions {
+  design: GroupDesign;
+  comparison: GroupComparison;
+  transform: GroupTransform;
+  /** Consecutive rows per biological replicate (1 = every row is a biological replicate) */
+  techReps: number;
+  /** TOST equivalence margin: raw units, or a ratio (e.g. 1.25) when transform = log10 */
+  tostMargin?: number;
+  alpha: number;
+}
+
+export const DEFAULT_GROUP_OPTIONS: GroupOptions = {
+  design: 'independent',
+  comparison: 'all_pairs',
+  transform: 'none',
+  techReps: 1,
+  alpha: 0.05,
+};
 
 export interface DataCell {
   value: string;
   excluded?: boolean;
+  /** Why the scientist excluded this value (required for traceability) */
+  excludedReason?: string;
+  /** When it was excluded (epoch ms) */
+  excludedAt?: number;
   /** OCR confidence score in [0, 1], if imported from an image */
   confidence?: number;
   /** Optional warning text (e.g. suspected missed decimal point) */
@@ -63,6 +98,12 @@ export interface ExperimentProject {
   columns: DataColumn[];
   spcConfig?: SpcConfig;
   powerConfig?: PowerConfig;
+  groupOptions?: GroupOptions;
+  curveOptions?: CurveOptions;
+  linearOptions?: LinearOptions;
+  ddctOptions?: DdctOptions;
+  /** How decimal separators are read in this project's cells */
+  numberFormat?: 'auto' | 'dot' | 'comma';
   /** Optional base64 thumbnail/reference of scanned image */
   sourceImageDataUrl?: string;
   updatedAt: number;
@@ -116,7 +157,13 @@ export interface PostHocPair {
   groupB: string;
   idxA: number;
   idxB: number;
+  /** Difference A - B on the analysis scale */
   diff: number;
+  ciLower?: number;
+  ciUpper?: number;
+  /** Back-transformed ratio A/B (log10 analyses only) */
+  ratio?: number;
+  ratioCI?: [number, number];
   stat: number;
   statName: string;
   pValue: number;
@@ -143,6 +190,33 @@ export interface HypothesisTestResult {
   postHocMethod?: string;
   postHoc?: PostHocPair[];
   message: string;
+  /** Set when the statistic is undefined (e.g. zero variance) and p must not be read as "ns" */
+  undefinedReason?: string;
+  /** Back-transformed ratio of geometric means and its CI (log10 analyses) */
+  ratio?: number;
+  ratioCI?: [number, number];
+  /** Confidence level of the reported CI (0.95, or 0.90 for TOST) */
+  ciLevel?: number;
+  /** Equivalence (TOST) details */
+  equivalence?: { lower: number; upper: number; pLower: number; pUpper: number; equivalent: boolean };
+  /** Exact or asymptotic p-value, for rank tests */
+  pMethod?: 'exact' | 'asymptotic';
+  /** Smallest p-value this test can produce with these sample sizes */
+  minAttainableP?: number;
+  /** ANOVA-style table rows (blocked / two-way designs) */
+  table?: AnovaTableRow[];
+}
+
+export interface AnovaTableRow {
+  source: string;
+  ss: number;
+  df: number;
+  ms: number;
+  f?: number;
+  p?: number;
+  /** Greenhouse-Geisser corrected p-value (repeated measures) */
+  pGG?: number;
+  epsilon?: number;
 }
 
 export interface GuardrailItem {
@@ -153,14 +227,46 @@ export interface GuardrailItem {
 
 export interface GroupAnalysisReport {
   groupNames: string[];
+  /** Descriptives on the ORIGINAL scale (after technical-replicate averaging) */
   descriptives: DescriptiveStats[];
+  /** Pooled-residual normality diagnostic (informational only, never selects the test) */
   normality: NormalityResult[];
   levene: LeveneResult | null;
   outliers: OutlierFlag[][];
+  /** Generalized ESD per group (flags only; nothing is removed automatically) */
+  esd: { ran: boolean; reason?: string; values: number[] }[];
   recommendedTest: GroupTestChoice;
   recommendationReason: string;
+  effectiveTest: GroupTestChoice;
   result: HypothesisTestResult | null;
   guardrails: GuardrailItem[];
+  options: GroupOptions;
+  nEntered: number[];
+  nUsed: number[];
+  droppedIncompleteRows: number;
+  /** Data actually analysed (analysis scale), per group */
+  analysedGroups: number[][];
+  techRepSummary?: { techSD: number; techCV: number; bioSD: number; nBio: number[] } | null;
+  /** p-value when user-excluded points are put back */
+  sensitivityP?: number | null;
+}
+
+export interface CurveOptions {
+  model: '4PL' | '5PL';
+  weighting: 'none' | '1/Y' | '1/Y2';
+  fixBottom?: number | null;
+  fixTop?: number | null;
+}
+
+export interface LinearOptions {
+  model: 'linear' | 'quadratic';
+  weighting: 'none' | '1/X' | '1/X2';
+}
+
+export interface DdctOptions {
+  /** Amplification efficiency of the target assay in percent (100 = perfect doubling) */
+  efficiencyTarget: number;
+  efficiencyRef: number;
 }
 
 export interface Curve4PLResult {
@@ -184,6 +290,30 @@ export interface Curve4PLResult {
   };
   predict: (x: number) => number;
   interpolateX: (y: number) => number | null;
+  /** Back-calculation with 95% CI, range check and flags */
+  backCalc?: (y: number, replicates?: number) => BackCalcResult;
+  model?: '4PL' | '5PL';
+  asymmetry?: number;
+  weighting?: string;
+  standardsRange?: [number, number];
+  recovery?: RecoveryRow[];
+  warnings?: string[];
+}
+
+export interface BackCalcResult {
+  x: number | null;
+  ciLower: number | null;
+  ciUpper: number | null;
+  status: 'ok' | 'extrapolated' | 'outside-asymptotes' | 'near-asymptote' | 'invalid';
+  message: string;
+}
+
+export interface RecoveryRow {
+  x: number;
+  meanY: number;
+  backCalcX: number | null;
+  recoveryPct: number | null;
+  pass: boolean | null;
 }
 
 export interface SpcSubgroupPoint {
@@ -273,74 +403,13 @@ export interface LinearRegressionResult {
   rmse: number;
   predict: (x: number) => number;
   interpolateX: (y: number) => number | null;
+  backCalc?: (y: number, replicates?: number) => BackCalcResult;
+  model?: 'linear' | 'quadratic';
+  quadCoef?: number;
+  weighting?: string;
+  standardsRange?: [number, number];
+  recovery?: RecoveryRow[];
+  warnings?: string[];
+  residuals?: { x: number; resid: number }[];
 }
 
-export interface SpcSubgroupPoint {
-  index: number;
-  label: string;
-  values: number[];
-  centerVal: number; // Individual value (I-MR) or subgroup mean (X-bar)
-  rangeVal: number | null; // Moving range (I-MR, null for i=0) or subgroup range R
-  violations: string[];
-  rangeViolation: boolean;
-}
-
-export interface SpcCapability {
-  lsl: number | null;
-  usl: number | null;
-  target: number | null;
-  sigmaWithin: number;
-  sigmaOverall: number;
-  cp: number | null;
-  cpk: number | null;
-  pp: number | null;
-  ppk: number | null;
-  sigmaLevel: number | null;
-  ppmWithin: number | null;
-  ppmOverall: number | null;
-  verdict: 'Capable (Cpk ≥ 1.33)' | 'Marginal (1.00 ≤ Cpk < 1.33)' | 'Not Capable (Cpk < 1.00)' | 'Add Spec Limits';
-}
-
-export interface SpcAnalysisResult {
-  success: boolean;
-  message?: string;
-  chartType: 'I-MR' | 'Xbar-R';
-  subgroupSize: number;
-  numSubgroups: number;
-  totalPoints: number;
-  centerLine: number;
-  ucl: number;
-  lcl: number;
-  sigmaChart: number; // 1-sigma on the upper chart (for 2-sigma rules)
-  rangeCL: number;
-  rangeUCL: number;
-  rangeLCL: number;
-  points: SpcSubgroupPoint[];
-  outOfControlCount: number;
-  ruleBreakdown: { rule: string; count: number; indices: number[] }[];
-  capability: SpcCapability;
-  normality: NormalityResult;
-  guardrails: GuardrailItem[];
-}
-
-export interface PowerCurvePoint {
-  nPerGroup: number;
-  power: number;
-}
-
-export interface PowerAnalysisResult {
-  success: boolean;
-  message?: string;
-  design: PowerDesign;
-  designLabel: string;
-  requiredNPerGroup: number;
-  requiredTotalN: number;
-  adjustedNPerGroup: number;
-  adjustedTotalN: number;
-  achievedPower: number;
-  powerAt80N: number;
-  powerAt90N: number;
-  powerAt95N: number;
-  curve: PowerCurvePoint[];
-  justificationText: string;
-}
