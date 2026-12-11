@@ -118,18 +118,52 @@ export function gammaInc(a: number, x: number): number {
   }
 }
 
-/** Error function erf(x) — Abramowitz & Stegun 7.1.26 (max error 1.5e-7) */
+/**
+ * Regularized UPPER incomplete gamma Q(a, x) = 1 - P(a, x), computed directly
+ * (no 1 - P cancellation) so that far-tail probabilities keep full relative precision.
+ */
+export function gammaIncUpper(a: number, x: number): number {
+  if (x < 0 || a <= 0) return NaN;
+  if (x === 0) return 1;
+  if (x < a + 1) return 1 - gammaInc(a, x);
+  const lgamma = logGamma(a);
+  const tiny = 1e-300;
+  let b = x + 1 - a;
+  let c = 1 / tiny;
+  let d = 1 / b;
+  let h = d;
+  for (let i = 1; i <= 500; i++) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < tiny) d = tiny;
+    c = b + an / c;
+    if (Math.abs(c) < tiny) c = tiny;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < 1e-16) break;
+  }
+  return Math.exp(-x + a * Math.log(x) - lgamma) * h;
+}
+
+/** Complementary error function erfc(x), full double precision in both tails */
+export function erfc(x: number): number {
+  if (Number.isNaN(x)) return NaN;
+  if (x === 0) return 1;
+  if (x > 0) return gammaIncUpper(0.5, x * x);
+  return 2 - gammaIncUpper(0.5, x * x);
+}
+
+/** Error function erf(x) */
 export function erf(x: number): number {
-  const sign = x < 0 ? -1 : 1;
-  const ax = Math.abs(x);
-  const t = 1 / (1 + 0.3275911 * ax);
-  const y =
-    1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
-      0.254829592) *
-      t) *
-      Math.exp(-ax * ax);
-  return sign * y;
+  if (Number.isNaN(x)) return NaN;
+  if (Math.abs(x) < 0.5) {
+    // series avoids cancellation near 0
+    const sign = x < 0 ? -1 : 1;
+    return sign * gammaInc(0.5, x * x);
+  }
+  return 1 - erfc(x);
 }
 
 /** Standard Normal PDF */
@@ -137,13 +171,33 @@ export function normalPDF(z: number): number {
   return Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
 }
 
-/** Standard Normal CDF */
+/** Standard Normal CDF, accurate to ~1e-15 relative in both tails */
 export function normalCDF(z: number): number {
-  return 0.5 * (1 + erf(z / Math.SQRT2));
+  if (Number.isNaN(z)) return NaN;
+  if (z === Infinity) return 1;
+  if (z === -Infinity) return 0;
+  return 0.5 * erfc(-z / Math.SQRT2);
+}
+
+/** Upper-tail standard normal probability P(Z > z) without cancellation */
+export function normalSF(z: number): number {
+  return normalCDF(-z);
 }
 
 /** Inverse Standard Normal CDF (Acklam's rational approximation, accuracy < 1.15e-9) */
 export function normalInvCDF(p: number): number {
+  if (p <= 0) return -Infinity;
+  if (p >= 1) return Infinity;
+  if (p === 0.5) return 0;
+  // Acklam's approximation (~1e-9) followed by one Halley step against the exact CDF
+  let x = acklamInvCDF(p);
+  const e = normalCDF(x) - p;
+  const u = e * Math.sqrt(2 * Math.PI) * Math.exp(0.5 * x * x);
+  x = x - u / (1 + 0.5 * x * u);
+  return x;
+}
+
+function acklamInvCDF(p: number): number {
   if (p <= 0) return -Infinity;
   if (p >= 1) return Infinity;
   if (p === 0.5) return 0;
@@ -195,6 +249,69 @@ export function studentTCDF(t: number, df: number): number {
   const x = df / (df + t * t);
   const prob = betaInc(x, df / 2, 0.5);
   return t >= 0 ? 1 - 0.5 * prob : 0.5 * prob;
+}
+
+/** Upper tail P(T > t) for Student's t, without 1 - CDF cancellation */
+export function studentTSF(t: number, df: number): number {
+  return studentTCDF(-t, df);
+}
+
+/** Two-sided p-value for a t statistic */
+export function tTwoSidedP(t: number, df: number): number {
+  if (!Number.isFinite(t)) return Number.isNaN(t) ? NaN : 0;
+  return Math.min(1, 2 * studentTCDF(-Math.abs(t), df));
+}
+
+/** Two-sided p-value for a z statistic */
+export function zTwoSidedP(z: number): number {
+  if (!Number.isFinite(z)) return Number.isNaN(z) ? NaN : 0;
+  return Math.min(1, 2 * normalCDF(-Math.abs(z)));
+}
+
+/** Upper tail of the F distribution, P(F > f), computed without cancellation */
+export function fSF(fVal: number, df1: number, df2: number): number {
+  if (!(fVal > 0)) return 1;
+  // P(F > f) = I_{df2/(df2+df1 f)}(df2/2, df1/2)
+  const x = df2 / (df2 + df1 * fVal);
+  return betaInc(x, df2 / 2, df1 / 2);
+}
+
+/** Upper tail of the chi-square distribution, P(X > x), computed without cancellation */
+export function chiSquareSF(x: number, df: number): number {
+  if (!(x > 0)) return 1;
+  return gammaIncUpper(df / 2, x / 2);
+}
+
+/**
+ * Integrate g(s) against the density of S = sqrt(chi2_df / df) using composite
+ * 16-point Gauss-Legendre on a window that adapts to df (narrow for large df,
+ * wide and right-skewed for small df). Used by the studentized range, noncentral t,
+ * and Dunnett distributions.
+ */
+export function integrateOverChiScale(df: number, g: (s: number) => number): number {
+  const halfDf = df / 2;
+  const logConst = Math.log(2) + halfDf * Math.log(halfDf) - logGamma(halfDf);
+  const sd = 1 / Math.sqrt(2 * df);
+  const lo = Math.max(0, 1 - 12 * sd);
+  const hi = 1 + 14 * sd + (df < 10 ? 2 : 0);
+  const nSeg = 16;
+  const width = (hi - lo) / nSeg;
+  let total = 0;
+  for (let seg = 0; seg < nSeg; seg++) {
+    const a = lo + seg * width;
+    const half = 0.5 * width;
+    const mid = a + half;
+    let sub = 0;
+    for (let i = 0; i < GL16_X.length; i++) {
+      const s = mid + half * GL16_X[i];
+      if (s <= 0) continue;
+      const logFs = logConst + (df - 1) * Math.log(s) - halfDf * s * s;
+      if (logFs < -60) continue;
+      sub += GL16_W[i] * Math.exp(logFs) * g(s);
+    }
+    total += half * sub;
+  }
+  return total;
 }
 
 /**
@@ -292,39 +409,27 @@ function normalRangeCDF(w: number, k: number): number {
  * where S = sqrt(chi2_df / df). Matches R ptukey(q, k, df, lower.tail = FALSE).
  */
 export function studentizedRangePValue(q: number, k: number, df: number): number {
-  if (q <= 0) return 1;
+  if (!(q > 0)) return 1;
   if (k < 2 || df <= 0) return NaN;
-  if (df > 500) {
+  if (!Number.isFinite(df) || df > 1e6) {
     return Math.max(0, Math.min(1, 1 - normalRangeCDF(q, k)));
   }
-
-  const halfDf = df / 2;
-  const logConst =
-    Math.log(2) + halfDf * Math.log(halfDf) - logGamma(halfDf);
-
-  // s peaks near 1; integrate over s in [0, sMax] split into sub-intervals
-  const sMax = Math.max(3.5, 1 + 8 / Math.sqrt(df));
-  const cuts = [0, 0.4, 0.8, 1.2, 1.8, 2.6, sMax].filter((v, i, arr) => i === 0 || v > arr[i - 1]);
-
-  let cdf = 0;
-  for (let seg = 0; seg < cuts.length - 1; seg++) {
-    const a = cuts[seg];
-    const b = cuts[seg + 1];
-    const half = 0.5 * (b - a);
-    const mid = 0.5 * (a + b);
-    let sub = 0;
-    for (let i = 0; i < GL16_X.length; i++) {
-      const s = mid + half * GL16_X[i];
-      if (s <= 0) continue;
-      const logFs = logConst + (df - 1) * Math.log(s) - halfDf * s * s;
-      const fs = Math.exp(logFs);
-      if (fs < 1e-18) continue;
-      sub += GL16_W[i] * fs * normalRangeCDF(q * s, k);
-    }
-    cdf += half * sub;
-  }
-
+  const cdf = integrateOverChiScale(df, (s) => normalRangeCDF(q * s, k));
   return Math.max(0, Math.min(1, 1 - cdf));
+}
+
+/** Inverse studentized range: q such that P(Q > q) = alpha */
+export function studentizedRangeInv(alpha: number, k: number, df: number): number {
+  let lo = 0;
+  let hi = 10;
+  while (studentizedRangePValue(hi, k, df) > alpha && hi < 1e4) hi *= 2;
+  for (let i = 0; i < 70; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (studentizedRangePValue(mid, k, df) > alpha) lo = mid;
+    else hi = mid;
+    if (hi - lo < 1e-9) break;
+  }
+  return 0.5 * (lo + hi);
 }
 
 /**
@@ -335,31 +440,8 @@ export function studentizedRangePValue(q: number, k: number, df: number): number
 export function noncentralTCDF(x: number, df: number, ncp: number): number {
   if (df <= 0) return NaN;
   if (ncp === 0) return studentTCDF(x, df);
-  if (df > 500) return normalCDF(x - ncp);
-
-  const halfDf = df / 2;
-  const logConst = Math.log(2) + halfDf * Math.log(halfDf) - logGamma(halfDf);
-  const sMax = Math.max(3.5, 1 + 8 / Math.sqrt(df));
-  const cuts = [0, 0.35, 0.7, 1.0, 1.35, 1.9, 2.7, sMax].filter(
-    (v, i, arr) => i === 0 || v > arr[i - 1]
-  );
-
-  let cdf = 0;
-  for (let seg = 0; seg < cuts.length - 1; seg++) {
-    const a = cuts[seg];
-    const b = cuts[seg + 1];
-    const half = 0.5 * (b - a);
-    const mid = 0.5 * (a + b);
-    let sub = 0;
-    for (let i = 0; i < GL16_X.length; i++) {
-      const s = mid + half * GL16_X[i];
-      if (s <= 0) continue;
-      const fs = Math.exp(logConst + (df - 1) * Math.log(s) - halfDf * s * s);
-      if (fs < 1e-18) continue;
-      sub += GL16_W[i] * fs * normalCDF(x * s - ncp);
-    }
-    cdf += half * sub;
-  }
+  if (!Number.isFinite(df) || df > 1e6) return normalCDF(x - ncp);
+  const cdf = integrateOverChiScale(df, (s) => normalCDF(x * s - ncp));
   return Math.max(0, Math.min(1, cdf));
 }
 
@@ -421,6 +503,134 @@ export function noncentralFCDF(
   }
 
   return Math.max(0, Math.min(1, total));
+}
+
+/**
+ * Two-sided Dunnett many-to-one p-value: P(max_i |T_i| >= t) where the T_i share a
+ * pooled-variance denominator (df) and have the one-factor correlation structure
+ * rho_ij = lambda_i * lambda_j, lambda_i = sqrt(n_i / (n_i + n_0)).
+ * Computed by exact numerical integration (no Monte Carlo):
+ *   P(all |Z_i| <= c) = int phi(w) prod_i [Phi((c - l_i w)/sqrt(1-l_i^2)) - Phi((-c - l_i w)/sqrt(1-l_i^2))] dw
+ * with c = t * s integrated over the chi scale of the pooled SD.
+ */
+export function dunnettPValue(t: number, lambdas: number[], df: number): number {
+  if (!(t > 0)) return 1;
+  const inner = (c: number): number => {
+    const segments = [-8, -4, -2, 0, 2, 4, 8];
+    let total = 0;
+    for (let sIdx = 0; sIdx < segments.length - 1; sIdx++) {
+      const a = segments[sIdx];
+      const b = segments[sIdx + 1];
+      const half = 0.5 * (b - a);
+      const mid = 0.5 * (a + b);
+      let sub = 0;
+      for (let i = 0; i < GL16_X.length; i++) {
+        const w = mid + half * GL16_X[i];
+        let prod = 1;
+        for (const l of lambdas) {
+          const r = Math.sqrt(Math.max(1e-300, 1 - l * l));
+          prod *= Math.max(0, normalCDF((c - l * w) / r) - normalCDF((-c - l * w) / r));
+          if (prod === 0) break;
+        }
+        sub += GL16_W[i] * normalPDF(w) * prod;
+      }
+      total += half * sub;
+    }
+    return total;
+  };
+  const cdf =
+    !Number.isFinite(df) || df > 1e6 ? inner(t) : integrateOverChiScale(df, (s) => inner(t * s));
+  return Math.max(0, Math.min(1, 1 - cdf));
+}
+
+/** Two-sided Dunnett critical value for familywise alpha */
+export function dunnettCritical(alpha: number, lambdas: number[], df: number): number {
+  let lo = 0;
+  let hi = 4;
+  while (dunnettPValue(hi, lambdas, df) > alpha && hi < 1e3) hi *= 2;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (dunnettPValue(mid, lambdas, df) > alpha) lo = mid;
+    else hi = mid;
+    if (hi - lo < 1e-7) break;
+  }
+  return 0.5 * (lo + hi);
+}
+
+/** Holm step-down adjustment; returns adjusted p-values in the original order */
+export function holmAdjust(pValues: number[]): number[] {
+  const m = pValues.length;
+  const order = pValues.map((p, i) => ({ p: Number.isFinite(p) ? p : 1, i })).sort((a, b) => a.p - b.p);
+  const adj = new Array<number>(m).fill(1);
+  let running = 0;
+  for (let r = 0; r < m; r++) {
+    running = Math.max(running, Math.min(1, order[r].p * (m - r)));
+    adj[order[r].i] = running;
+  }
+  return pValues.map((p, i) => (Number.isFinite(p) ? adj[i] : NaN));
+}
+
+/**
+ * Exact null distribution of the Mann-Whitney U statistic (no ties):
+ * returns cumulative probabilities P(U <= u) for u = 0..n1*n2.
+ */
+export function mannWhitneyExactCDF(n1: number, n2: number): number[] {
+  // f[i][j][u] counts via the classic recurrence f(m,n,u) = f(m-1,n,u-n) + f(m,n-1,u)
+  // implemented with a rolling 2D table over (m, u) for increasing n.
+  const maxU = n1 * n2;
+  // dp[m][u] for current n
+  let prev: number[][] = Array.from({ length: n1 + 1 }, (_, m) => {
+    const row = new Array<number>(maxU + 1).fill(0);
+    row[0] = 1; // n = 0: only U = 0
+    void m;
+    return row;
+  });
+  for (let n = 1; n <= n2; n++) {
+    const cur: number[][] = Array.from({ length: n1 + 1 }, () => new Array<number>(maxU + 1).fill(0));
+    cur[0][0] = 1;
+    for (let m = 1; m <= n1; m++) {
+      for (let u = 0; u <= m * n; u++) {
+        const a = u - n >= 0 ? cur[m - 1][u - n] : 0;
+        const b = prev[m][u];
+        cur[m][u] = a + b;
+      }
+    }
+    prev = cur;
+  }
+  const counts = prev[n1];
+  const total = counts.reduce((acc, v) => acc + v, 0);
+  const cdf: number[] = [];
+  let run = 0;
+  for (let u = 0; u <= maxU; u++) {
+    run += counts[u];
+    cdf.push(run / total);
+  }
+  return cdf;
+}
+
+/** Exact null CDF of the Wilcoxon signed-rank statistic W+ (no ties, no zeros): P(W <= w) */
+export function wilcoxonExactCDF(n: number): number[] {
+  const maxW = (n * (n + 1)) / 2;
+  let counts = new Array<number>(maxW + 1).fill(0);
+  counts[0] = 1;
+  for (let r = 1; r <= n; r++) {
+    const next = counts.slice();
+    for (let w = r; w <= maxW; w++) next[w] += counts[w - r];
+    counts = next;
+  }
+  const total = Math.pow(2, n);
+  const cdf: number[] = [];
+  let run = 0;
+  for (let w = 0; w <= maxW; w++) {
+    run += counts[w];
+    cdf.push(run / total);
+  }
+  return cdf;
+}
+
+/** log of the binomial coefficient C(n, k) */
+export function logChoose(n: number, k: number): number {
+  return logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
 }
 
 /** Format p-value significance stars following GraphPad Prism / journal convention */

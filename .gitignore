@@ -9,3 +9,4 @@ android/app/build/
 ios/App/Pods/
 **/xcuserdata/
 .wrangler/
+.scratch/
