@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AuraStats Bench</string>
+    <string name="title_activity_main">AuraStats Bench</string>
+    <string name="package_name">org.aurastats.bench</string>
+    <string name="custom_url_scheme">org.aurastats.bench</string>
+</resources>
