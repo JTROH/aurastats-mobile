@@ -559,7 +559,7 @@ function rHeader(p: ExperimentProject, pkgs: string[] = []): string[] {
     '# The data below are the tidy export: every measurement, with excluded values kept and flagged.',
     ...pkgs.map((k) => `library(${k})  # install.packages("${k}") if needed`),
     `DATA <- ${pyStr(tidyCSV(p))}`,
-    'df <- read.csv(text = DATA, stringsAsFactors = FALSE)',
+    'df <- read.csv(text = DATA, stringsAsFactors = FALSE, check.names = FALSE)  # keep column names as typed',
     'df$excluded <- toupper(as.character(df$excluded)) == "TRUE"',
     'cat("Excluded values (kept in the file, left out of the analysis):\\n"); print(df[df$excluded, ])',
     '',
@@ -615,7 +615,8 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
         `lower <- t.test(cols[[1]], cols[[2]], mu = ${lo}, alternative = "greater", paired = ${paired}, var.equal = FALSE)`,
         `upper <- t.test(cols[[1]], cols[[2]], mu = ${hi}, alternative = "less", paired = ${paired}, var.equal = FALSE)`,
         'cat("TOST p =", max(lower$p.value, upper$p.value), "\\n")',
-        `print(t.test(cols[[1]], cols[[2]], paired = ${paired}, conf.level = 0.90)$conf.int)`
+        `ci90 <- t.test(cols[[1]], cols[[2]], paired = ${paired}, conf.level = 0.90)$conf.int; print(ci90)`,
+        isLog ? 'cat("90% CI of the ratio:", 10^ci90, "\\n")' : ''
       );
       break;
     }
@@ -653,6 +654,7 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       L.push('print(friedman.test(do.call(cbind, cols)))');
       break;
     case 'welch_control':
+      L.push('print(oneway.test(y ~ group, data = d, var.equal = FALSE))');
       break;
   }
   if (test === 'welch_control' || (test === 'welch_anova' && vsControl)) {
