@@ -3,9 +3,12 @@ import {
   BarChart3,
   Camera,
   Code2,
+  Dna,
   FileSpreadsheet,
+  FlaskConical,
   FolderOpen,
   Gauge,
+  Grid3x3,
   LineChart,
   Settings,
   Table2,
@@ -21,32 +24,39 @@ import { ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
-import { analyzeGroups } from './core/hypothesis';
-import { analyzePower, DEFAULT_POWER_CONFIG } from './core/power';
-import { fit4PL, fitLinear } from './core/regression';
-import { analyzeSpc } from './core/spc';
-import type {
-  AnalysisMode,
-  DataColumn,
-  ExperimentProject,
-  GroupTestChoice,
-  PowerConfig,
-  SpcConfig,
-} from './core/types';
+import { runAnalysis } from './core/pipeline';
+import { DEFAULT_POWER_CONFIG } from './core/power';
+import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfig } from './core/types';
 import type { OcrSettings } from './ocr/types';
 import {
   createBlankProject,
   loadOcrSettings,
   loadProjects,
+  loadProjectsDurable,
+  mergeNewPresets,
   saveOcrSettings,
   saveProjects,
 } from './storage/projectStore';
 
 type MobileTab = 'data' | 'results' | 'code' | 'projects';
 
+/** Bench workflows first; engineering tools (SPC) last */
+const MODES: { mode: AnalysisMode; label: string; Icon: React.ComponentType<{ size?: number }> }[] = [
+  { mode: 'group', label: 'Compare Groups', Icon: BarChart3 },
+  { mode: 'twoway', label: 'Two-Factor (2-way ANOVA)', Icon: Grid3x3 },
+  { mode: 'curve', label: 'Dose-Response (4PL/5PL)', Icon: TrendingUp },
+  { mode: 'linear', label: 'Standard Curve', Icon: LineChart },
+  { mode: 'ddct', label: 'qPCR ΔΔCt', Icon: Dna },
+  { mode: 'doe', label: 'Factorial Screen (DoE)', Icon: FlaskConical },
+  { mode: 'power', label: 'Sample Size', Icon: Target },
+  { mode: 'spc', label: 'SPC & Cpk', Icon: Gauge },
+];
+
 export const App: React.FC = () => {
-  const [projects, setProjects] = useState<ExperimentProject[]>(() => loadProjects());
-  const [activeId, setActiveId] = useState<string>(() => loadProjects()[0]?.id ?? '');
+  const initialProjects = useRef<ExperimentProject[] | null>(null);
+  if (initialProjects.current === null) initialProjects.current = loadProjects();
+  const [projects, setProjects] = useState<ExperimentProject[]>(initialProjects.current);
+  const [activeId, setActiveId] = useState<string>(initialProjects.current[0]?.id ?? '');
   const [mobileTab, setMobileTab] = useState<MobileTab>('data');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [ocrSettings, setOcrSettings] = useState<OcrSettings>(() => loadOcrSettings());
@@ -75,14 +85,38 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Native: recover from the durable file if it is newer than the WebView mirror
   useEffect(() => {
-    saveProjects(projects);
+    let cancelled = false;
+    loadProjectsDurable().then((durable) => {
+      if (cancelled || !durable) return;
+      const newest = (list: ExperimentProject[]) => Math.max(0, ...list.map((p) => p.updatedAt || 0));
+      if (newest(durable) > newest(initialProjects.current ?? [])) {
+        const merged = mergeNewPresets(durable);
+        setProjects(merged);
+        setActiveId(merged[0]?.id ?? '');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Debounced save; storage problems are reported, never silent
+  useEffect(() => {
+    const t = setTimeout(() => {
+      saveProjects(projects).then((res) => {
+        if (res.error) showToast(res.error);
+      });
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects]);
 
-  const showToast = (msg: string) => {
+  function showToast(msg: string) {
     setToast(msg);
-    setTimeout(() => setToast(null), 2600);
-  };
+    setTimeout(() => setToast(null), 4000);
+  }
 
   const updateActiveProject = (patch: Partial<ExperimentProject>) => {
     if (!activeProject) return;
@@ -93,82 +127,10 @@ export const App: React.FC = () => {
     );
   };
 
-  // Extract numeric arrays cleanly for live reactive analysis
-  const groupReport = useMemo(() => {
-    if (!activeProject || activeProject.mode !== 'group') return null;
-    const names = activeProject.columns.map((c) => c.header);
-    const groups = activeProject.columns.map((c) =>
-      c.cells
-        .filter((cell) => !cell.excluded && cell.value.trim() !== '' && Number.isFinite(Number(cell.value)))
-        .map((cell) => Number(cell.value))
-    );
-    return analyzeGroups(groups, names, activeProject.testChoice);
-  }, [activeProject]);
-
-  const xyPairs = useMemo(() => {
-    if (!activeProject || activeProject.mode === 'group') return { xs: [] as number[], ys: [] as number[] };
-    const xCol = activeProject.columns[0];
-    const yCols = activeProject.columns.slice(1);
-    const xs: number[] = [];
-    const ys: number[] = [];
-    if (xCol) {
-      xCol.cells.forEach((xc, r) => {
-        const xv = Number(xc.value);
-        if (xc.excluded || xc.value.trim() === '' || !Number.isFinite(xv)) return;
-        yCols.forEach((yc) => {
-          const ycCell = yc.cells[r];
-          if (!ycCell || ycCell.excluded) return;
-          const yv = Number(ycCell.value);
-          if (ycCell.value.trim() !== '' && Number.isFinite(yv)) {
-            xs.push(xv);
-            ys.push(yv);
-          }
-        });
-      });
-    }
-    return { xs, ys };
-  }, [activeProject]);
-
-  const curveResult = useMemo(() => {
-    if (!activeProject || activeProject.mode !== 'curve') return null;
-    return fit4PL(xyPairs.xs, xyPairs.ys);
-  }, [activeProject, xyPairs]);
-
-  const linearResult = useMemo(() => {
-    if (!activeProject || activeProject.mode !== 'linear') return null;
-    return fitLinear(xyPairs.xs, xyPairs.ys);
-  }, [activeProject, xyPairs]);
-
-  const spcResult = useMemo(() => {
-    if (!activeProject || activeProject.mode !== 'spc') return null;
-    const numRows =
-      activeProject.columns.length > 0
-        ? Math.max(...activeProject.columns.map((c) => c.cells.length))
-        : 0;
-    const subgroups: number[][] = [];
-    const labels: string[] = [];
-    for (let r = 0; r < numRows; r++) {
-      const vals: number[] = [];
-      activeProject.columns.forEach((col) => {
-        const cell = col.cells[r];
-        if (!cell || cell.excluded) return;
-        const v = Number(cell.value);
-        if (cell.value.trim() !== '' && Number.isFinite(v)) vals.push(v);
-      });
-      if (vals.length > 0) {
-        subgroups.push(vals);
-        labels.push(`${r + 1}`);
-      }
-    }
-    return analyzeSpc(subgroups, labels, activeProject.spcConfig);
-  }, [activeProject]);
+  // Every mode goes through one parser + analysis pipeline (see core/pipeline.ts)
+  const bundle = useMemo(() => runAnalysis(activeProject), [activeProject]);
 
   const activePowerConfig: PowerConfig = activeProject?.powerConfig ?? DEFAULT_POWER_CONFIG;
-
-  const powerResult = useMemo(() => {
-    if (!activeProject || activeProject.mode !== 'power') return null;
-    return analyzePower(activePowerConfig);
-  }, [activeProject, activePowerConfig]);
 
   const updateSpcSpec = (field: keyof SpcConfig, raw: string) => {
     const trimmed = raw.trim();
@@ -311,54 +273,22 @@ export const App: React.FC = () => {
 
       {/* Analysis Mode Selector */}
       <nav ref={modeStripRef} className="mode-strip" aria-label="Analysis mode">
-        <button
-          className={`mode-pill ${activeProject.mode === 'group' ? 'active' : ''}`}
-          onClick={() => {
-            updateActiveProject({ mode: 'group' });
-            setInterpolatedPoint(null);
-          }}
-        >
-          <BarChart3 size={14} /> Group Compare (t / ANOVA)
-        </button>
-        <button
-          className={`mode-pill ${activeProject.mode === 'curve' ? 'active' : ''}`}
-          onClick={() => {
-            updateActiveProject({ mode: 'curve' });
-            setInterpolatedPoint(null);
-          }}
-        >
-          <TrendingUp size={14} /> Dose-Response (4PL / IC50)
-        </button>
-        <button
-          className={`mode-pill ${activeProject.mode === 'linear' ? 'active' : ''}`}
-          onClick={() => {
-            updateActiveProject({ mode: 'linear' });
-            setInterpolatedPoint(null);
-          }}
-        >
-          <LineChart size={14} /> Standard Curve (Linear)
-        </button>
-        <button
-          className={`mode-pill ${activeProject.mode === 'spc' ? 'active' : ''}`}
-          onClick={() => {
-            updateActiveProject({ mode: 'spc' });
-            setInterpolatedPoint(null);
-          }}
-        >
-          <Gauge size={14} /> SPC &amp; Cpk
-        </button>
-        <button
-          className={`mode-pill ${activeProject.mode === 'power' ? 'active' : ''}`}
-          onClick={() => {
-            updateActiveProject({
-              mode: 'power',
-              powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG },
-            });
-            setInterpolatedPoint(null);
-          }}
-        >
-          <Target size={14} /> Power / Sample Size
-        </button>
+        {MODES.map(({ mode, label, Icon }) => (
+          <button
+            key={mode}
+            className={`mode-pill ${activeProject.mode === mode ? 'active' : ''}`}
+            onClick={() => {
+              updateActiveProject(
+                mode === 'power'
+                  ? { mode, powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG } }
+                  : { mode }
+              );
+              setInterpolatedPoint(null);
+            }}
+          >
+            <Icon size={14} /> {label}
+          </button>
+        ))}
       </nav>
 
       {/* Main Content: Single-tab on phones, adaptive split-view on tablets/desktops */}
@@ -486,15 +416,7 @@ export const App: React.FC = () => {
                   .desktop-only-code { display: none; }
                 }
               `}</style>
-              <CodeExportPanel
-                projectTitle={activeProject.title}
-                mode={activeProject.mode}
-                columns={activeProject.columns}
-                testChoice={activeProject.testChoice}
-                groupReport={groupReport}
-                spcConfig={activeProject.spcConfig}
-                powerConfig={activePowerConfig}
-              />
+              <CodeExportPanel project={activeProject} bundle={bundle} />
             </div>
           </section>
 
@@ -504,27 +426,16 @@ export const App: React.FC = () => {
               mode={activeProject.mode}
               theme={theme}
               projectTitle={activeProject.title}
-              columns={activeProject.columns}
-              groupReport={groupReport}
-              curveResult={curveResult}
-              linearResult={linearResult}
-              spcResult={spcResult}
-              powerResult={powerResult}
+              xLabel={activeProject.columns[0]?.header}
+              bundle={bundle}
               powerConfig={activePowerConfig}
               interpolatedPoint={interpolatedPoint}
             />
 
             <ResultsPanel
-              mode={activeProject.mode}
-              testChoice={activeProject.testChoice}
-              onChangeTestChoice={(choice: GroupTestChoice) =>
-                updateActiveProject({ testChoice: choice })
-              }
-              groupReport={groupReport}
-              curveResult={curveResult}
-              linearResult={linearResult}
-              spcResult={spcResult}
-              powerResult={powerResult}
+              project={activeProject}
+              bundle={bundle}
+              onUpdate={updateActiveProject}
               onInterpolatedPoint={setInterpolatedPoint}
             />
           </section>
@@ -532,15 +443,7 @@ export const App: React.FC = () => {
           {/* Mobile-only Code/Export Tab */}
           {mobileTab === 'code' && (
             <section className="mobile-only">
-              <CodeExportPanel
-                projectTitle={activeProject.title}
-                mode={activeProject.mode}
-                columns={activeProject.columns}
-                testChoice={activeProject.testChoice}
-                groupReport={groupReport}
-                spcConfig={activeProject.spcConfig}
-                powerConfig={activePowerConfig}
-              />
+              <CodeExportPanel project={activeProject} bundle={bundle} />
             </section>
           )}
         </div>

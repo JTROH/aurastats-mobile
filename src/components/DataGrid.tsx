@@ -14,7 +14,36 @@ import {
   makeColumnId,
   parseDelimitedText,
 } from '../core/csv';
+import { parseNumericCell } from '../core/numeric';
 import type { AnalysisMode, DataColumn } from '../core/types';
+
+const EXCLUDE_REASONS = [
+  'Pipetting / handling error (documented)',
+  'Bubble, edge or empty well',
+  'Instrument or read error',
+  'Sample failed QC (e.g. RIN, viability)',
+  'Value outside assay range',
+];
+
+/** Columns that hold labels (not measurements) for each layout */
+function isLabelColumn(mode: AnalysisMode, colIdx: number): boolean {
+  return (mode === 'twoway' || mode === 'ddct') && colIdx <= 1;
+}
+
+/** Columns that are design settings (no outlier screening) */
+function isSettingColumn(mode: AnalysisMode, colIdx: number, nCols: number): boolean {
+  return ((mode === 'curve' || mode === 'linear') && colIdx === 0) || (mode === 'doe' && colIdx < nCols - 1) || isLabelColumn(mode, colIdx);
+}
+
+const MODE_HINT: Partial<Record<AnalysisMode, string>> = {
+  group: 'One column per group · one row per replicate (matched rows for paired designs)',
+  twoway: 'Factor A | Factor B | Response (one row per biological replicate)',
+  ddct: 'Group | Bio rep ID | Target Ct | Reference Ct (one row per well)',
+  doe: 'Factor settings (low/high, center) … | Response in last column',
+  curve: 'Concentration | replicate responses',
+  linear: 'Standard | replicate readings',
+  spc: 'Each row = 1 subgroup (1 col = I-MR, 2–10 = X̄-R, >10 = X̄-S)',
+};
 
 interface DataGridProps {
   mode: AnalysisMode;
@@ -29,6 +58,9 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
   const [dilutionFactor, setDilutionFactor] = useState('3');
   const [dilutionSteps, setDilutionSteps] = useState('8');
   const [ascending, setAscending] = useState(true);
+  const [pendingExclude, setPendingExclude] = useState<{ col: number; row: number } | null>(null);
+  const [excludeReason, setExcludeReason] = useState(EXCLUDE_REASONS[0]);
+  const [excludeNote, setExcludeNote] = useState('');
 
   const numRows = columns.length > 0 ? Math.max(...columns.map((c) => c.cells.length)) : 0;
 
@@ -36,19 +68,19 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
   const colQC = useMemo(() => {
     return columns.map((col, colIdx) => {
       const includedPairs: { row: number; val: number }[] = [];
+      if (isLabelColumn(mode, colIdx)) return { desc: null, outlierRows: new Set<number>(), label: true };
       col.cells.forEach((cell, r) => {
         if (cell.excluded) return;
-        const v = Number(cell.value);
-        if (cell.value.trim() !== '' && Number.isFinite(v)) {
-          includedPairs.push({ row: r, val: v });
-        }
+        const parsed = parseNumericCell(cell.value);
+        if (parsed.status === 'ok' && parsed.value !== null) includedPairs.push({ row: r, val: parsed.value });
       });
       const vals = includedPairs.map((p) => p.val);
-      const desc = describe(vals);
-      const skipOutlier = colIdx === 0 && (mode === 'curve' || mode === 'linear');
-      const flags = skipOutlier ? [] : grubbsOutliers(vals, 0.05);
+      const desc = vals.length ? describe(vals) : null;
+      // Screening flag only (single-pass Grubbs, needs n ≥ 7); the analysis uses generalized ESD and never drops values
+      const skipOutlier = isSettingColumn(mode, colIdx, columns.length) || mode === 'group' || vals.length < 7;
+      const flags = skipOutlier ? [] : grubbsOutliers(vals, 0.05).slice(0, 1);
       const outlierRows = new Set(flags.map((f) => includedPairs[f.index]?.row));
-      return { desc, outlierRows };
+      return { desc, outlierRows, label: false };
     });
   }, [columns, mode]);
 
@@ -66,16 +98,37 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
     onChange(next);
   };
 
-  const toggleExclude = (colIdx: number, rowIdx: number) => {
+  const setExcluded = (colIdx: number, rowIdx: number, excluded: boolean, reason?: string) => {
     const next = columns.map((c, ci) => {
       if (ci !== colIdx) return c;
       const cells = [...c.cells];
       const cur = cells[rowIdx];
       if (!cur || cur.value.trim() === '') return c;
-      cells[rowIdx] = { ...cur, excluded: !cur.excluded };
+      cells[rowIdx] = excluded
+        ? { ...cur, excluded: true, excludedReason: reason, excludedAt: Date.now() }
+        : { ...cur, excluded: false, excludedReason: undefined, excludedAt: undefined };
       return { ...c, cells };
     });
     onChange(next);
+  };
+
+  /** Restoring is immediate; excluding asks for a reason (kept for the audit trail and exports) */
+  const toggleExclude = (colIdx: number, rowIdx: number) => {
+    const cur = columns[colIdx]?.cells[rowIdx];
+    if (!cur || cur.value.trim() === '') return;
+    if (cur.excluded) {
+      setExcluded(colIdx, rowIdx, false);
+      return;
+    }
+    setExcludeNote('');
+    setPendingExclude({ col: colIdx, row: rowIdx });
+  };
+
+  const confirmExclude = () => {
+    if (!pendingExclude) return;
+    const reason = excludeNote.trim() ? `${excludeReason}: ${excludeNote.trim()}` : excludeReason;
+    setExcluded(pendingExclude.col, pendingExclude.row, true, reason);
+    setPendingExclude(null);
   };
 
   const updateHeader = (colIdx: number, header: string) => {
@@ -89,7 +142,22 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
         ? `Group ${columns.length + 1}`
         : mode === 'spc'
           ? `Meas ${columns.length + 1}`
-          : `Rep ${columns.length}`;
+          : mode === 'doe'
+            ? `Factor ${columns.length}`
+            : mode === 'twoway'
+              ? `Response ${columns.length - 1}`
+              : `Rep ${columns.length}`;
+    if (mode === 'ddct') return; // fixed 4-column layout
+    if (mode === 'doe') {
+      // new factor goes before the response column
+      const resp = columns[columns.length - 1];
+      onChange([
+        ...columns.slice(0, -1),
+        { id: makeColumnId(), header: newHeader, cells: Array.from({ length: Math.max(8, numRows) }, () => makeCell('')) },
+        resp,
+      ]);
+      return;
+    }
     onChange([
       ...columns,
       {
@@ -101,7 +169,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
   };
 
   const removeColumn = (colIdx: number) => {
-    const minCols = mode === 'spc' ? 1 : 2;
+    const minCols = mode === 'spc' ? 1 : mode === 'ddct' ? 4 : mode === 'twoway' || mode === 'doe' ? 3 : 2;
     if (columns.length <= minCols) return;
     onChange(columns.filter((_, ci) => ci !== colIdx));
   };
@@ -200,10 +268,12 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
       {/* Quick toolbar for manual bench entry */}
       <div className="divider-row" style={{ marginBottom: 10, justifyContent: 'space-between' }}>
         <div className="divider-row">
-          <button className="btn btn-sm" onClick={addColumn}>
-            <Plus size={14} />{' '}
-            {mode === 'group' ? 'Add Group' : mode === 'spc' ? 'Add Sample Col' : 'Add Replicate'}
-          </button>
+          {mode !== 'ddct' && (
+            <button className="btn btn-sm" onClick={addColumn}>
+              <Plus size={14} />{' '}
+              {mode === 'group' ? 'Add Group' : mode === 'spc' ? 'Add Sample Col' : mode === 'doe' ? 'Add Factor' : 'Add Replicate'}
+            </button>
+          )}
           <button className="btn btn-sm" onClick={() => addRows(5)}>
             +5 Rows
           </button>
@@ -217,12 +287,43 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
             </button>
           )}
         </div>
-        <span className="helper-text">
-          {mode === 'spc'
-            ? 'Each row = 1 subgroup (1 col = I-MR, 2–10 cols = X̄-R)'
-            : 'Enter advances down · Tap ⊘ to exclude outlier'}
-        </span>
+        <span className="helper-text">{MODE_HINT[mode] ?? ''} · Tap ⊘ to exclude a value (reason required)</span>
       </div>
+
+      {pendingExclude && (
+        <div className="card" style={{ background: 'var(--bg-elevated)', borderColor: 'var(--warn)', padding: 12, marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>
+            Exclude {columns[pendingExclude.col]?.header} row {pendingExclude.row + 1} (
+            {columns[pendingExclude.col]?.cells[pendingExclude.row]?.value})?
+          </div>
+          <div className="helper-text" style={{ marginBottom: 8 }}>
+            Exclude only for a documented, assignable cause. "Looks like an outlier" is not a reason: the value stays in the sensitivity analysis and
+            exports either way.
+          </div>
+          <select className="select-input" style={{ width: '100%', marginBottom: 6 }} value={excludeReason} onChange={(e) => setExcludeReason(e.target.value)}>
+            {EXCLUDE_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <input
+            className="text-input"
+            style={{ width: '100%' }}
+            placeholder="Note (e.g. notebook p. 42, tip clogged)"
+            value={excludeNote}
+            onChange={(e) => setExcludeNote(e.target.value)}
+          />
+          <div className="divider-row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+            <button className="btn btn-sm" onClick={() => setPendingExclude(null)}>
+              Cancel
+            </button>
+            <button className="btn btn-sm btn-primary" onClick={confirmExclude}>
+              Exclude value
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Serial Dilution Auto-Fill Popover */}
       {showDilution && mode === 'curve' && (
@@ -315,7 +416,15 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
                         aria-label={`Column ${colIdx + 1} header`}
                         onChange={(e) => updateHeader(colIdx, e.target.value)}
                       />
-                      {(mode === 'spc' ? columns.length > 1 : columns.length > 2 && !(colIdx === 0 && mode !== 'group')) && (
+                      {(mode === 'spc'
+                        ? columns.length > 1
+                        : mode === 'ddct'
+                          ? false
+                          : mode === 'twoway'
+                            ? columns.length > 3 && colIdx >= 3
+                            : mode === 'doe'
+                              ? columns.length > 3 && colIdx < columns.length - 1
+                              : columns.length > 2 && !(colIdx === 0 && mode !== 'group')) && (
                         <button
                           className="btn btn-icon"
                           style={{ padding: 3, border: 'none', background: 'transparent' }}
@@ -327,7 +436,8 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
                       )}
                     </div>
                     <div className="col-meta-pills">
-                      <span className="mini-pill">n={qc?.desc?.n ?? 0}</span>
+                      {!qc?.label && <span className="mini-pill">n={qc?.desc?.n ?? 0}</span>}
+                      {qc?.label && <span className="mini-pill">labels</span>}
                       {mode === 'group' && qc?.desc && Number.isFinite(qc.desc.cvPercent) && (
                         <span className={`mini-pill ${highCv ? 'warn' : 'ok'}`}>
                           CV {qc.desc.cvPercent.toFixed(1)}%
@@ -349,7 +459,8 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
                   const hasWarning = Boolean(cell.warning) || isGrubbs;
                   const tooltip =
                     cell.warning ||
-                    (isGrubbs ? "Potential outlier (Grubbs' test p < 0.05)" : undefined);
+                    (cell.excluded && cell.excludedReason ? `Excluded: ${cell.excludedReason}` : undefined) ||
+                    (isGrubbs ? "Screening flag: possible outlier (Grubbs p < 0.05). Check the notebook before excluding." : undefined);
 
                   return (
                     <td key={`${col.id}_${rowIdx}`}>
@@ -364,7 +475,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
                             hasWarning && !cell.excluded ? 'flagged-warn' : ''
                           }`}
                           type="text"
-                          inputMode="decimal"
+                          inputMode={isLabelColumn(mode, colIdx) ? 'text' : 'decimal'}
                           enterKeyHint="next"
                           value={cell.value}
                           title={tooltip}
@@ -373,7 +484,7 @@ export const DataGrid: React.FC<DataGridProps> = ({ mode, columns, onChange }) =
                           onPaste={(e) => handlePaste(e, rowIdx, colIdx)}
                           onKeyDown={(e) => handleKeyDown(e, rowIdx, colIdx)}
                         />
-                        {cell.value.trim() !== '' && (
+                        {cell.value.trim() !== '' && !isLabelColumn(mode, colIdx) && (
                           <button
                             type="button"
                             className={`cell-action-btn ${

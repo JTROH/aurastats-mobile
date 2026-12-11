@@ -1,45 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Code2, Copy, Download, Share2 } from 'lucide-react';
-import { generatePythonCode, generateRCode } from '../core/codegen';
-import { columnsToCSV } from '../core/csv';
-import type {
-  AnalysisMode,
-  DataColumn,
-  GroupAnalysisReport,
-  GroupTestChoice,
-  PowerConfig,
-  SpcConfig,
-} from '../core/types';
+import { generatePythonCode, generateRCode, tidyCSV, wideCSV } from '../core/codegen';
+import type { AnalysisBundle } from '../core/pipeline';
+import type { ExperimentProject } from '../core/types';
 import { exportTextFile } from '../storage/nativeBridge';
 
 interface CodeExportPanelProps {
-  projectTitle: string;
-  mode: AnalysisMode;
-  columns: DataColumn[];
-  testChoice: GroupTestChoice;
-  groupReport: GroupAnalysisReport | null;
-  spcConfig?: SpcConfig;
-  powerConfig?: PowerConfig;
+  project: ExperimentProject;
+  bundle: AnalysisBundle;
 }
 
-export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
-  projectTitle,
-  mode,
-  columns,
-  testChoice,
-  groupReport,
-  spcConfig,
-  powerConfig,
-}) => {
+export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({ project, bundle }) => {
   const [lang, setLang] = useState<'python' | 'r'>('python');
   const [copied, setCopied] = useState(false);
+  const projectTitle = project.title;
+  const mode = project.mode;
 
   const code = useMemo(
-    () =>
-      lang === 'python'
-        ? generatePythonCode(mode, columns, testChoice, groupReport, spcConfig, powerConfig)
-        : generateRCode(mode, columns, testChoice, groupReport, spcConfig, powerConfig),
-    [lang, mode, columns, testChoice, groupReport, spcConfig, powerConfig]
+    () => (lang === 'python' ? generatePythonCode(project, bundle) : generateRCode(project, bundle)),
+    [lang, project, bundle]
   );
 
   const safeSlug =
@@ -70,13 +49,13 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
             className={`btn btn-sm ${lang === 'python' ? 'btn-primary' : ''}`}
             onClick={() => setLang('python')}
           >
-            Python (SciPy)
+            Python
           </button>
           <button
             className={`btn btn-sm ${lang === 'r' ? 'btn-primary' : ''}`}
             onClick={() => setLang('r')}
           >
-            R (stats/drc)
+            R
           </button>
         </div>
       </div>
@@ -105,18 +84,24 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
           </button>
         </div>
 
-        <button
-          className="btn btn-sm btn-primary"
-          onClick={() =>
-            exportTextFile(
-              `${safeSlug}.csv`,
-              columnsToCSV(columns, false),
-              'text/csv;charset=utf-8'
-            )
-          }
-        >
-          <Download size={13} /> Export Clean CSV
-        </button>
+        {mode !== 'power' && (
+          <div className="divider-row">
+            <button
+              className="btn btn-sm btn-primary"
+              title="One row per measurement, with design columns and excluded values flagged with their reason (JMP, Minitab, R, Python)"
+              onClick={() => exportTextFile(`${safeSlug}-tidy.csv`, tidyCSV(project), 'text/csv;charset=utf-8')}
+            >
+              <Download size={13} /> Tidy CSV
+            </button>
+            <button
+              className="btn btn-sm"
+              title="Columns as in the grid, excluded values blank (Prism column / grouped tables)"
+              onClick={() => exportTextFile(`${safeSlug}-wide.csv`, wideCSV(project), 'text/csv;charset=utf-8')}
+            >
+              <Download size={13} /> Wide CSV (Prism)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

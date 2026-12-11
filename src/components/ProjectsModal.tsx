@@ -2,6 +2,17 @@ import React from 'react';
 import { FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { AnalysisMode, ExperimentProject } from '../core/types';
 
+const MODE_NAME: Record<AnalysisMode, string> = {
+  group: 'Group Comparison',
+  twoway: 'Two-Factor ANOVA',
+  curve: 'Dose-Response',
+  linear: 'Standard Curve',
+  ddct: 'qPCR ΔΔCt',
+  doe: 'Factorial Screen',
+  power: 'Power & Sample Size',
+  spc: 'SPC & Capability',
+};
+
 interface ProjectsModalProps {
   projects: ExperimentProject[];
   activeId: string;
@@ -34,21 +45,22 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
         <div className="modal-body">
           <div className="divider-row" style={{ marginBottom: 14 }}>
-            <button className="btn btn-sm btn-primary" onClick={() => onCreateNew('group')}>
-              <Plus size={14} /> Group Test
-            </button>
-            <button className="btn btn-sm" onClick={() => onCreateNew('curve')}>
-              <Plus size={14} /> 4PL / IC50
-            </button>
-            <button className="btn btn-sm" onClick={() => onCreateNew('linear')}>
-              <Plus size={14} /> Std Curve
-            </button>
-            <button className="btn btn-sm" onClick={() => onCreateNew('spc')}>
-              <Plus size={14} /> SPC &amp; Cpk
-            </button>
-            <button className="btn btn-sm" onClick={() => onCreateNew('power')}>
-              <Plus size={14} /> Power Plan
-            </button>
+            {(
+              [
+                ['group', 'Group Comparison'],
+                ['twoway', 'Two-Factor'],
+                ['curve', 'Dose-Response'],
+                ['linear', 'Std Curve'],
+                ['ddct', 'qPCR ΔΔCt'],
+                ['doe', 'Factorial'],
+                ['power', 'Sample Size'],
+                ['spc', 'SPC & Cpk'],
+              ] as [AnalysisMode, string][]
+            ).map(([m, label], i) => (
+              <button key={m} className={`btn btn-sm ${i === 0 ? 'btn-primary' : ''}`} onClick={() => onCreateNew(m)}>
+                <Plus size={14} /> {label}
+              </button>
+            ))}
           </div>
 
           {projects.map((p) => {
@@ -106,15 +118,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                         {p.title}
                       </div>
                       <div className="helper-text">
-                        {p.mode === 'group'
-                          ? 'Group Comparison'
-                          : p.mode === 'curve'
-                            ? '4PL Dose-Response'
-                            : p.mode === 'spc'
-                              ? 'SPC & Capability'
-                              : p.mode === 'power'
-                                ? 'Power & Sample Size'
-                                : 'Linear Standard Curve'}{' '}
+                        {MODE_NAME[p.mode]}{' '}
                         · {p.mode === 'power' ? 'Study Plan' : `${p.columns.length} cols`} · Updated{' '}
                         {new Date(p.updatedAt).toLocaleDateString()}
                       </div>

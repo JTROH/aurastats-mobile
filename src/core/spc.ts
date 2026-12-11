@@ -342,6 +342,8 @@ export function analyzeSpc(
     else if (withinCap.pk >= 1.33) verdict = 'Not demonstrated (Cpk ≥ 1.33 but lower bound below)';
     else if (withinCap.pk >= 1.0) verdict = 'Marginal (1.00 ≤ Cpk < 1.33)';
     else verdict = 'Not Capable (Cpk < 1.00)';
+    // Capability indices assume a stable process; with special-cause signals they describe nothing
+    if (outOfControlCount > 0) verdict = `Not assessable: process out of control (${outOfControlCount} signals)`;
   }
 
   const capability: SpcCapability = {

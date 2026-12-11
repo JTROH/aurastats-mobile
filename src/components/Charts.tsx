@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Image as ImageIcon } from 'lucide-react';
 import { mean, stdDev } from '../core/assumptions';
+import type { AnalysisBundle, XYData } from '../core/pipeline';
+import { buildDdctSvg, buildDoeSvg, buildTwoWaySvg, type SvgTheme } from './designCharts';
 import type {
   AnalysisMode,
   Curve4PLResult,
-  DataColumn,
   GroupAnalysisReport,
   LinearRegressionResult,
   PowerAnalysisResult,
@@ -17,17 +18,16 @@ interface ChartsProps {
   mode: AnalysisMode;
   theme: 'dark' | 'light';
   projectTitle: string;
-  columns: DataColumn[];
-  groupReport: GroupAnalysisReport | null;
-  curveResult: Curve4PLResult | null;
-  linearResult: LinearRegressionResult | null;
-  spcResult?: SpcAnalysisResult | null;
-  powerResult?: PowerAnalysisResult | null;
+  xLabel?: string;
+  bundle: AnalysisBundle;
   powerConfig?: PowerConfig;
   interpolatedPoint?: { x: number; y: number } | null;
 }
 
 const PALETTE = ['#0284c7', '#7c3aed', '#0d9488', '#ea580c', '#db2777', '#2563eb'];
+
+const perPointLabel = (r: SpcAnalysisResult) =>
+  r.points.some((p) => p.ucl !== undefined) ? 'variable n' : `n=${r.subgroupSize}`;
 
 /** Generate clean publication-friendly round tick marks */
 function generateNiceTicks(min: number, max: number, targetCount = 5): number[] {
@@ -49,7 +49,9 @@ function generateNiceTicks(min: number, max: number, targetCount = 5): number[] 
 /** Build publication-ready SVG string (supports both on-screen dark theme & white print export) */
 export function buildChartSvgString(params: {
   mode: AnalysisMode;
-  columns: DataColumn[];
+  xLabel?: string;
+  xy?: XYData | null;
+  bundle?: AnalysisBundle;
   groupReport: GroupAnalysisReport | null;
   curveResult: Curve4PLResult | null;
   linearResult: LinearRegressionResult | null;
@@ -62,7 +64,9 @@ export function buildChartSvgString(params: {
 }): string {
   const {
     mode,
-    columns,
+    xLabel,
+    xy,
+    bundle,
     groupReport,
     curveResult,
     linearResult,
@@ -88,6 +92,11 @@ export function buildChartSvgString(params: {
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const svgTheme: SvgTheme = { W, H, bg, axisCol, gridCol, textCol, subTextCol, publicationWhite, palette: PALETTE, esc };
+  if (mode === 'twoway') return buildTwoWaySvg(bundle?.twoWay ?? null, svgTheme);
+  if (mode === 'ddct') return buildDdctSvg(bundle?.ddct ?? null, svgTheme);
+  if (mode === 'doe') return buildDoeSvg(bundle?.doe ?? null, svgTheme);
 
   // --- MODE 4: SPC DUAL-PANE CONTROL CHART (I-MR or X-bar / R) ---
   if (mode === 'spc') {
@@ -117,6 +126,7 @@ export function buildChartSvgString(params: {
       ...pts.map((p) => p.centerVal),
       spcResult.ucl,
       spcResult.lcl,
+      ...pts.flatMap((p) => (p.ucl !== undefined && p.lcl !== undefined ? [p.ucl, p.lcl] : [])),
     ];
     if (spcResult.capability.lsl !== null) upperVals.push(spcResult.capability.lsl);
     if (spcResult.capability.usl !== null) upperVals.push(spcResult.capability.usl);
@@ -137,7 +147,7 @@ export function buildChartSvgString(params: {
     const parts: string[] = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">`,
       `<rect width="${W}" height="${H}" fill="${bg}"/>`,
-      `<text x="${leftPad}" y="22" fill="${textCol}" font-family="sans-serif" font-size="13" font-weight="700">${spcResult.chartType === 'I-MR' ? 'Individuals (I) Chart' : `Subgroup Mean (X̄) Chart (n=${spcResult.subgroupSize})`}</text>`,
+      `<text x="${leftPad}" y="22" fill="${textCol}" font-family="sans-serif" font-size="13" font-weight="700">${spcResult.chartType === 'I-MR' ? 'Individuals (I) Chart' : `Subgroup Mean (X̄) Chart (${perPointLabel(spcResult)})`}</text>`,
       `<text x="${W - rightPad}" y="22" text-anchor="end" fill="${subTextCol}" font-family="sans-serif" font-size="11">${spcResult.outOfControlCount > 0 ? `⚠ ${spcResult.outOfControlCount} OOC Flagged` : '✓ In Control'}</text>`,
     ];
 
@@ -166,11 +176,30 @@ export function buildChartSvgString(params: {
     const uclY = yUpper(spcResult.ucl);
     const clY = yUpper(spcResult.centerLine);
     const lclY = yUpper(spcResult.lcl);
-    parts.push(`<line x1="${leftPad}" y1="${uclY}" x2="${W - rightPad}" y2="${uclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+    const perPoint = pts.some((p) => p.ucl !== undefined && p.lcl !== undefined);
+    if (perPoint) {
+      // Limits depend on each subgroup's size: draw them as steps
+      const step = (key: 'ucl' | 'lcl') => {
+        const half = nPts > 1 ? wPlot / (nPts - 1) / 2 : wPlot / 2;
+        return pts
+          .map((p, i) => {
+            const v = p[key] ?? (key === 'ucl' ? spcResult.ucl : spcResult.lcl);
+            const y = yUpper(v).toFixed(1);
+            const x0 = Math.max(leftPad, xScale(i) - half).toFixed(1);
+            const x1 = Math.min(W - rightPad, xScale(i) + half).toFixed(1);
+            return `${i === 0 ? 'M' : 'L'} ${x0} ${y} L ${x1} ${y}`;
+          })
+          .join(' ');
+      };
+      parts.push(`<path d="${step('ucl')}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+      parts.push(`<path d="${step('lcl')}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+    } else {
+      parts.push(`<line x1="${leftPad}" y1="${uclY}" x2="${W - rightPad}" y2="${uclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+    }
     rightLabels.push({ y: uclY, text: `UCL ${Number(spcResult.ucl.toPrecision(5))}`, color: '#f59e0b' });
     parts.push(`<line x1="${leftPad}" y1="${clY}" x2="${W - rightPad}" y2="${clY}" stroke="#22c55e" stroke-width="1.6"/>`);
     rightLabels.push({ y: clY, text: `CL ${Number(spcResult.centerLine.toPrecision(5))}`, color: '#22c55e' });
-    parts.push(`<line x1="${leftPad}" y1="${lclY}" x2="${W - rightPad}" y2="${lclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+    if (!perPoint) parts.push(`<line x1="${leftPad}" y1="${lclY}" x2="${W - rightPad}" y2="${lclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
     rightLabels.push({ y: lclY, text: `LCL ${Number(spcResult.lcl.toPrecision(5))}`, color: '#f59e0b' });
 
     // Sort top-to-bottom and nudge apart any overlapping right-side limit labels (min 13px spacing)
@@ -206,7 +235,7 @@ export function buildChartSvgString(params: {
     });
 
     // Lower Range / MR chart
-    parts.push(`<text x="${leftPad}" y="${lTop - 10}" fill="${textCol}" font-family="sans-serif" font-size="12.5" font-weight="700">${spcResult.chartType === 'I-MR' ? 'Moving Range (MR) Chart' : 'Subgroup Range (R) Chart'}</text>`);
+    parts.push(`<text x="${leftPad}" y="${lTop - 10}" fill="${textCol}" font-family="sans-serif" font-size="12.5" font-weight="700">${spcResult.chartType === 'I-MR' ? 'Moving Range (MR) Chart' : spcResult.chartType === 'Xbar-S' ? 'Subgroup SD (S) Chart' : 'Subgroup Range (R) Chart'}</text>`);
     for (const tv of generateNiceTicks(0, rMax, 3)) {
       const py = yLower(tv);
       if (py < lTop - 2 || py > lBot + 2) continue;
@@ -332,13 +361,13 @@ export function buildChartSvgString(params: {
 
   // --- MODE 1: GROUP COMPARISONS ---
   if (mode === 'group') {
-    const activeGroups: { name: string; vals: number[] }[] = [];
-    columns.forEach((col, i) => {
-      const vals = col.cells
-        .filter((c) => !c.excluded && c.value.trim() !== '' && Number.isFinite(Number(c.value)))
-        .map((c) => Number(c.value));
-      if (vals.length > 0) activeGroups.push({ name: col.header || `Group ${i + 1}`, vals });
-    });
+    // Points = what was analysed (biological replicates after technical-replicate averaging),
+    // shown on the original scale so the axis matches the descriptives
+    const isLog = groupReport?.options.transform === 'log10';
+    const activeGroups: { name: string; vals: number[] }[] = (groupReport?.groupNames ?? []).map((name, i) => ({
+      name,
+      vals: (groupReport?.analysedGroups[i] ?? []).map((v) => (isLog ? Math.pow(10, v) : v)),
+    }));
 
     if (activeGroups.length === 0 || !groupReport) {
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg}"/><text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${subTextCol}" font-family="sans-serif" font-size="15">Enter or scan group measurements to render plot</text></svg>`;
@@ -426,7 +455,9 @@ export function buildChartSvgString(params: {
 
     // Significance brackets
     const brackets: { i: number; j: number; label: string }[] = [];
-    if (k === 2 && groupReport.result) {
+    if (groupReport.result?.undefinedReason) {
+      // undefined statistic: draw no bracket rather than "ns"
+    } else if (k === 2 && groupReport.result) {
       brackets.push({ i: 0, j: 1, label: groupReport.result.stars });
     } else if (groupReport.result?.postHoc) {
       groupReport.result.postHoc
@@ -460,24 +491,7 @@ export function buildChartSvgString(params: {
   }
 
   // --- MODE 2 & 3: 4PL DOSE-RESPONSE OR LINEAR STANDARD CURVE ---
-  const xCol = columns[0];
-  const yCols = columns.slice(1);
-  const groupedByX: { x: number; ys: number[] }[] = [];
-  if (xCol) {
-    xCol.cells.forEach((xc, r) => {
-      const xv = Number(xc.value);
-      if (xc.excluded || xc.value.trim() === '' || !Number.isFinite(xv)) return;
-      if (mode === 'curve' && xv <= 0) return;
-      const ys: number[] = [];
-      yCols.forEach((yc) => {
-        const cell = yc.cells[r];
-        if (!cell || cell.excluded) return;
-        const yv = Number(cell.value);
-        if (cell.value.trim() !== '' && Number.isFinite(yv)) ys.push(yv);
-      });
-      if (ys.length > 0) groupedByX.push({ x: xv, ys });
-    });
-  }
+  const groupedByX: { x: number; ys: number[] }[] = (xy?.byX ?? []).filter((g) => mode !== 'curve' || g.x > 0);
 
   if (groupedByX.length < 3) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg}"/><text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${subTextCol}" font-family="sans-serif" font-size="15">Enter at least ${mode === 'curve' ? 5 : 3} X/Y data rows to fit curve</text></svg>`;
@@ -533,7 +547,7 @@ export function buildChartSvgString(params: {
   // Axes & axis titles
   parts.push(`<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="${axisCol}" stroke-width="1.5"/>`);
   parts.push(`<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="${axisCol}" stroke-width="1.5"/>`);
-  parts.push(`<text x="${pad.left + plotW / 2}" y="${H - 12}" text-anchor="middle" fill="${textCol}" font-family="sans-serif" font-size="13" font-weight="600">${esc(xCol.header || 'Concentration')}${isLogX ? ' (log₁₀ scale)' : ''}</text>`);
+  parts.push(`<text x="${pad.left + plotW / 2}" y="${H - 12}" text-anchor="middle" fill="${textCol}" font-family="sans-serif" font-size="13" font-weight="600">${esc(xLabel || 'Concentration')}${isLogX ? ' (log₁₀ scale)' : ''}</text>`);
   parts.push(`<text x="18" y="${pad.top + plotH / 2}" text-anchor="middle" transform="rotate(-90 18 ${pad.top + plotH / 2})" fill="${textCol}" font-family="sans-serif" font-size="13" font-weight="600">Response</text>`);
 
   // 4PL EC50 CI band & reference line
@@ -600,56 +614,30 @@ export function buildChartSvgString(params: {
   return parts.join('');
 }
 
-export const Charts: React.FC<ChartsProps> = ({
-  mode,
-  theme,
-  projectTitle,
-  columns,
-  groupReport,
-  curveResult,
-  linearResult,
-  spcResult,
-  powerResult,
-  powerConfig,
-  interpolatedPoint,
-}) => {
+export const Charts: React.FC<ChartsProps> = ({ mode, theme, projectTitle, xLabel, bundle, powerConfig, interpolatedPoint }) => {
   const [errorBarType, setErrorBarType] = useState<'sd' | 'sem' | 'ci95'>('sd');
 
-  const displaySvg = useMemo(
-    () =>
-      buildChartSvgString({
-        mode,
-        columns,
-        groupReport,
-        curveResult,
-        linearResult,
-        spcResult,
-        powerResult,
-        powerConfig,
-        errorBarType,
-        publicationWhite: theme === 'light',
-        interpolatedPoint,
-      }),
-    [mode, theme, columns, groupReport, curveResult, linearResult, spcResult, powerResult, powerConfig, errorBarType, interpolatedPoint]
-  );
+  const build = (publicationWhite: boolean) =>
+    buildChartSvgString({
+      mode,
+      xLabel,
+      xy: bundle.xy,
+      bundle,
+      groupReport: bundle.group,
+      curveResult: bundle.curve,
+      linearResult: bundle.linear,
+      spcResult: bundle.spc,
+      powerResult: bundle.power,
+      powerConfig,
+      errorBarType,
+      publicationWhite,
+      interpolatedPoint,
+    });
 
-  const publicationSvg = useMemo(
-    () =>
-      buildChartSvgString({
-        mode,
-        columns,
-        groupReport,
-        curveResult,
-        linearResult,
-        spcResult,
-        powerResult,
-        powerConfig,
-        errorBarType,
-        publicationWhite: true,
-        interpolatedPoint,
-      }),
-    [mode, columns, groupReport, curveResult, linearResult, spcResult, powerResult, powerConfig, errorBarType, interpolatedPoint]
-  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displaySvg = useMemo(() => build(theme === 'light'), [mode, theme, xLabel, bundle, powerConfig, errorBarType, interpolatedPoint]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const publicationSvg = useMemo(() => build(true), [mode, xLabel, bundle, powerConfig, errorBarType, interpolatedPoint]);
 
   const safeSlug =
     projectTitle
