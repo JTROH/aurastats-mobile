@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/build/
+ios/App/Pods/
+**/xcuserdata/
+.wrangler/
