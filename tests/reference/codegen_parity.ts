@@ -1,9 +1,9 @@
-// Parity harness: writes the exported Python script for each preset/test variant plus the app's own numbers.
-// Run: npx vite-node tests/reference/codegen_parity.ts, then run each .scratch/gen/*.py and compare with summary.json.
+// Parity harness: writes the exported Python and R scripts for each preset/test variant plus the app's own numbers.
+// Run: npx vite-node tests/reference/codegen_parity.ts, then run each .scratch/gen/*.py and *.R and compare with summary.json.
 import { writeFileSync } from 'fs';
 import { createStarterPresets } from '../../src/storage/projectStore';
 import { runAnalysis } from '../../src/core/pipeline';
-import { generatePythonCode } from '../../src/core/codegen';
+import { generatePythonCode, generateRCode } from '../../src/core/codegen';
 import type { ExperimentProject, GroupTestChoice } from '../../src/core/types';
 
 (globalThis as any).localStorage = { getItem: () => null, setItem: () => {} };
@@ -32,6 +32,7 @@ const summary: Record<string, unknown> = {};
 for (const c of cases) {
   const b = runAnalysis(c.p);
   writeFileSync(`.scratch/gen/${c.name}.py`, generatePythonCode(c.p, b));
+  writeFileSync(`.scratch/gen/${c.name}.R`, generateRCode(c.p, b));
   summary[c.name] = {
     group: b.group && { test: b.group.result?.testName, p: b.group.result?.pValue, stat: b.group.result?.stat, ci: [b.group.result?.ci95Lower, b.group.result?.ci95Upper], ratio: b.group.result?.ratioCI, post: b.group.result?.postHoc?.map((x) => [x.groupA, x.groupB, +x.adjustedPValue.toPrecision(4), x.ciLower, x.ciUpper]) },
     twoWay: b.twoWay && { table: b.twoWay.table.map((r) => [r.source, r.f, r.p]), se: b.twoWay.simpleEffects.map((x) => [x.groupA, x.groupB, x.diff, x.adjustedPValue]) },

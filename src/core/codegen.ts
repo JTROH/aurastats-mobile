@@ -676,9 +676,10 @@ function rTwoWay(p: ExperimentProject, bundle: AnalysisBundle): string {
     `fit <- lm(y ~ A ${r?.additiveOnly ? '+' : '*'} B, data = d)`,
     'print(Anova(fit, type = 3))',
     'emm <- emmeans(fit, ~ A | B)',
-    p.groupOptions?.comparison === 'vs_control'
-      ? 'print(summary(contrast(emm, "trt.vs.ctrl"), adjust = "holm", by = NULL, infer = TRUE))'
-      : 'print(summary(pairs(emm), adjust = "holm", by = NULL, infer = TRUE))'
+    `ct <- ${p.groupOptions?.comparison === 'vs_control' ? 'contrast(emm, "trt.vs.ctrl")' : 'pairs(emm)'}`,
+    '# p-values are Holm-adjusted across all simple effects; the 95% CIs are per-comparison (unadjusted), as in the app',
+    'print(summary(ct, adjust = "holm", by = NULL, infer = c(FALSE, TRUE)))',
+    'print(confint(ct, adjust = "none", by = NULL))'
   );
   return L.join('\n');
 }
