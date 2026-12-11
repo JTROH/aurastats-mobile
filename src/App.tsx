@@ -20,7 +20,7 @@ import { CodeExportPanel } from './components/CodeExportPanel';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
 import { ProjectsModal } from './components/ProjectsModal';
-import { ResultsPanel } from './components/ResultsPanel';
+import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
@@ -476,6 +476,8 @@ export const App: React.FC = () => {
               onUpdate={updateActiveProject}
               onInterpolatedPoint={setInterpolatedPoint}
             />
+
+            <MethodsCard project={activeProject} bundle={bundle} />
           </section>
 
           {/* Mobile-only Code/Export Tab */}

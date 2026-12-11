@@ -81,3 +81,15 @@ describe('pilot SD upper limit', () => {
     expect(sdUpperLimit(1, 8)).toBeCloseTo(Math.sqrt(8 / 4.593573612056168), 6);
   });
 });
+
+import { methodsAndResults } from '../src/core/report';
+describe('methods text', () => {
+  it('names the unit of replication, test and exclusions', () => {
+    const p = project({ columns: [col('Ctrl', ['1', '2', '3', '2.5']), col('Trt', ['4', '5', '6', '60'])] });
+    p.columns[1].cells[3] = { value: '60', excluded: true, excludedReason: 'Bubble in well' };
+    const t = methodsAndResults(p, runAnalysis(p))!;
+    expect(t.methods).toContain("Welch's t-test");
+    expect(t.methods).toContain('Bubble in well');
+    expect(t.results).toContain('95% CI');
+  });
+});

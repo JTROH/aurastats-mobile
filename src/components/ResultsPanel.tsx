@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { allowedTests, recommendTest, testLabel } from '../core/hypothesis';
 import type { AnalysisBundle } from '../core/pipeline';
+import { methodsAndResults } from '../core/report';
 import {
   DEFAULT_GROUP_OPTIONS,
   type BackCalcResult,
@@ -953,5 +954,43 @@ export const ResultsPanel: React.FC<ResultsPanelProps> = ({ project, bundle, onU
       <WarningsCard warnings={lr?.warnings} />
       {lr?.success && <BackCalcCard backCalc={lr.backCalc} xLabel="Concentration" recovery={lr.recovery} onInterpolatedPoint={onInterpolatedPoint} />}
     </>
+  );
+};
+
+/** Copy-ready methods and results sentences */
+export const MethodsCard: React.FC<{ project: ExperimentProject; bundle: AnalysisBundle }> = ({ project, bundle }) => {
+  const [copied, setCopied] = useState(false);
+  const text = useMemo(() => methodsAndResults(project, bundle), [project, bundle]);
+  if (!text) return null;
+  const all = `Statistical methods. ${text.methods}\n\nResults. ${text.results}`;
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div className="card-title">Methods &amp; results text</div>
+        <button
+          className="btn btn-sm"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(all);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
+            } catch {
+              // clipboard unavailable
+            }
+          }}
+        >
+          {copied ? <Check size={13} color="var(--success)" /> : <Copy size={13} />}
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
+      </div>
+      <div className="guardrail-detail" style={{ color: 'var(--text-primary)', lineHeight: 1.55 }}>
+        <p style={{ margin: '0 0 8px' }}>
+          <strong>Statistical methods.</strong> {text.methods}
+        </p>
+        <p style={{ margin: 0 }}>
+          <strong>Results.</strong> {text.results}
+        </p>
+      </div>
+    </div>
   );
 };
