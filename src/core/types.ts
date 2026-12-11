@@ -324,6 +324,12 @@ export interface SpcSubgroupPoint {
   rangeVal: number | null; // Moving range (I-MR, null for i=0) or subgroup range R
   violations: string[];
   rangeViolation: boolean;
+  /** Per-point limits (X-bar/S with unequal subgroup sizes) */
+  ucl?: number;
+  lcl?: number;
+  sigmaPoint?: number;
+  rangeUCL?: number;
+  rangeLCL?: number;
 }
 
 export interface SpcCapability {
@@ -339,13 +345,15 @@ export interface SpcCapability {
   sigmaLevel: number | null;
   ppmWithin: number | null;
   ppmOverall: number | null;
-  verdict: 'Capable (Cpk ≥ 1.33)' | 'Marginal (1.00 ≤ Cpk < 1.33)' | 'Not Capable (Cpk < 1.00)' | 'Add Spec Limits';
+  verdict: string;
+  cpkCI95?: [number, number] | null;
+  ppkCI95?: [number, number] | null;
 }
 
 export interface SpcAnalysisResult {
   success: boolean;
   message?: string;
-  chartType: 'I-MR' | 'Xbar-R';
+  chartType: 'I-MR' | 'Xbar-R' | 'Xbar-S';
   subgroupSize: number;
   numSubgroups: number;
   totalPoints: number;

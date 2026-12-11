@@ -157,5 +157,78 @@ for name,(quad,wt) in {"lin":(False,None),"quad":(True,None),"lin_1x2":(False,"x
     put(f"std_{name}",{"x":x.tolist(),"y":y.tolist(),"model":"quadratic" if quad else "linear","weighting":"1/X2" if wt else "none","y0":y0},
         {"beta":[f(v) for v in b],"se":[f(v) for v in np.sqrt(np.diag(cov))],"x0":f(x0),"ci":[f(x0-t*np.sqrt(var)),f(x0+t*np.sqrt(var))]})
 
+# ---------- SPC X-bar/S with unequal subgroup sizes (textbook formulas, Montgomery 6.4) ----------
+from scipy.special import gammaln
+def c4(n): return np.sqrt(2/(n-1))*np.exp(gammaln(n/2)-gammaln((n-1)/2))
+subs=[[10.2,10.4,9.9],[10.1,10.0,10.3,10.2],[9.8,10.1],[10.5,10.2,10.4],[10.0,9.9,10.1,10.2,10.0],[10.3,10.1,10.2],[9.7,9.9,10.0,9.8]]
+dfs=sum(len(x)-1 for x in subs); sp=np.sqrt(sum((len(x)-1)*np.var(x,ddof=1) for x in subs)/dfs); sig=sp/c4(dfs+1)
+N=sum(len(x) for x in subs); cl=sum(np.sum(x) for x in subs)/N
+lims=[[cl-3*sig/np.sqrt(len(x)),cl+3*sig/np.sqrt(len(x))] for x in subs]
+allv=np.concatenate(subs); lsl,usl=9.4,10.9
+cpk=min(usl-cl,cl-lsl)/(3*sig); se=np.sqrt(1/(9*N)+cpk**2/(2*(N-1)))
+put("spc_xbars",{"subs":subs,"lsl":lsl,"usl":usl},{"sigma":f(sig),"cl":f(cl),"limits":[[f(a),f(b)] for a,b in lims],"cpk":f(cpk),"cpk_ci":[f(cpk-1.959963984540054*se),f(cpk+1.959963984540054*se)]})
+
+# ---------- two-way ANOVA (Type III, sum coding) ----------
+del A, B, C  # avoid shadowing patsy C()
+rng=np.random.default_rng(7)
+rows=[]
+for a,da in [("Veh",0),("DrugX",1.5),("DrugY",0.5)]:
+    for b,db in [("2h",0),("24h",1.0)]:
+        n={("Veh","2h"):4,("Veh","24h"):3,("DrugX","2h"):4,("DrugX","24h"):4,("DrugY","2h"):3,("DrugY","24h"):4}[(a,b)]
+        inter=1.2 if (a=="DrugX" and b=="24h") else 0
+        for _ in range(n): rows.append((a,b,round(10+da+db+inter+rng.normal(0,0.6),3)))
+tw=pd.DataFrame(rows,columns=["A","B","y"])
+m=smf.ols("y ~ C(A, Sum)*C(B, Sum)",data=tw).fit()
+at=sm.stats.anova_lm(m,typ=3)
+put("twoway",{"a":tw.A.tolist(),"b":tw.B.tolist(),"y":tw.y.tolist()},
+    {"A":[f(at.loc["C(A, Sum)","sum_sq"]),f(at.loc["C(A, Sum)","F"]),f(at.loc["C(A, Sum)","PR(>F)"])],
+     "B":[f(at.loc["C(B, Sum)","sum_sq"]),f(at.loc["C(B, Sum)","F"]),f(at.loc["C(B, Sum)","PR(>F)"])],
+     "AB":[f(at.loc["C(A, Sum):C(B, Sum)","sum_sq"]),f(at.loc["C(A, Sum):C(B, Sum)","F"]),f(at.loc["C(A, Sum):C(B, Sum)","PR(>F)"])],
+     "resid":[f(at.loc["Residual","sum_sq"]),f(at.loc["Residual","df"])]})
+
+# ---------- ddCt ----------
+dd=[("Ctrl","1",24.1,18.2),("Ctrl","1",24.3,18.1),("Ctrl","2",24.6,18.4),("Ctrl","2",24.4,18.5),("Ctrl","3",23.9,18.0),("Ctrl","3",24.0,18.2),
+    ("KO","1",26.2,18.3),("KO","1",26.0,18.2),("KO","2",26.8,18.6),("KO","2",26.5,18.4),("KO","3",26.1,18.1),("KO","3",26.3,18.3),
+    ("OE","1",22.0,18.1),("OE","1",22.2,18.3),("OE","2",21.6,18.2),("OE","2",21.9,18.0),("OE","3",22.4,18.5),("OE","3",22.3,18.4)]
+d=pd.DataFrame(dd,columns=["g","bio","t","r"]).groupby(["g","bio"]).mean().reset_index()
+d["dct"]=d.t-d.r
+ctrl=d[d.g=="Ctrl"].dct.values
+res={}
+for g in ["KO","OE"]:
+    x=d[d.g==g].dct.values; tt=stats.ttest_ind(x,ctrl,equal_var=False); lo,hi=tt.confidence_interval()
+    res[g]={"log2fc":f(-(x.mean()-ctrl.mean())),"p":f(tt.pvalue),"fc_ci":[f(2**-hi),f(2**-lo)]}
+put("ddct",{"rows":dd},res)
+# Pfaffl with efficiencies 95% / 105%
+lT=np.log2(1.95); lR=np.log2(2.05)
+d["y"]=d.t*lT-d.r*lR; yc=d[d.g=="Ctrl"].y.values; x=d[d.g=="KO"].y.values
+put("ddct_eff",{"rows":dd,"effT":95,"effR":105},{"log2fc":f(-(x.mean()-yc.mean())),"p":f(stats.ttest_ind(x,yc,equal_var=False).pvalue)})
+
+# ---------- 2^3 factorial with 3 center points (statsmodels OLS with CtPt) ----------
+design=list(itertools.product([-1,1],repeat=3))
+Tm,pH,Feed=[30,37],[6.8,7.2],[1,3]
+runs=[]; rng=np.random.default_rng(11)
+for (a,b,c) in design:
+    yv=50+6*a+2.5*b+0.5*c+3*a*b+rng.normal(0,0.8); runs.append((Tm[(a+1)//2],pH[(b+1)//2],Feed[(c+1)//2],round(yv,2)))
+for _ in range(3): runs.append((33.5,7.0,2,round(53+rng.normal(0,0.8),2)))
+D=pd.DataFrame(runs,columns=["T","pH","F","y"])
+D["a"]=np.where(D["T"]==30,-1,np.where(D["T"]==37,1,0)); D["b"]=np.where(D.pH==6.8,-1,np.where(D.pH==7.2,1,0)); D["c"]=np.where(D.F==1,-1,np.where(D.F==3,1,0)); D["ct"]=((D.a==0)&(D.b==0)&(D.c==0)).astype(int)
+mm=smf.ols("y ~ ct + a*b*c",data=D).fit()
+eff={k:{"effect":f(2*mm.params[k]),"p":f(mm.pvalues[k])} for k in ["a","b","c","a:b","a:c","b:c","a:b:c"]}
+put("doe_center",{"runs":runs},{"effects":eff,"curv":f(mm.params["ct"]),"curv_p":f(mm.pvalues["ct"])})
+# saturated 2^4 unreplicated -> Lenth
+design4=list(itertools.product([-1,1],repeat=4)); runs4=[]
+for (a,b,c,dd_) in design4:
+    runs4.append((a,b,c,dd_,round(70+8*a+5*c+4*a*c+rng.normal(0,1.0),2)))
+D4=pd.DataFrame(runs4,columns=["A","B","C","D","y"])
+X=[]
+names=[]
+for order in range(1,5):
+    for comb_ in itertools.combinations("ABCD",order):
+        names.append("×".join(comb_)); X.append(np.prod([D4[c] for c in comb_],axis=0))
+X=np.array(X).T; effects=(X.T@D4.y.values)/8
+absE=np.abs(effects); s0=1.5*np.median(absE); pse=1.5*np.median(absE[absE<2.5*s0])
+m_=len(effects); me=stats.t.ppf(.975,m_/3)*pse; sme=stats.t.ppf((1+.95**(1/m_))/2,m_/3)*pse
+put("doe_lenth",{"runs":runs4},{"effects":{n:f(e) for n,e in zip(names,effects)},"pse":f(pse),"me":f(me),"sme":f(sme)})
+
 json.dump(OUT, open(os.path.join(os.path.dirname(__file__),"reference.json"),"w"), indent=1)
 print("wrote", len(OUT), "cases")
