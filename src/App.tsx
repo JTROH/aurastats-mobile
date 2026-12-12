@@ -20,6 +20,7 @@ import { CodeExportPanel } from './components/CodeExportPanel';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
 import { ProjectsModal } from './components/ProjectsModal';
+import { ReceiptPanel } from './components/ReceiptPanel';
 import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -180,6 +181,9 @@ export const App: React.FC = () => {
     }, firstLookDelay(wide));
     return () => clearTimeout(t);
   }, [activeProject, bundle, resultValid, resultsVisible, gridFocused, modalOpen, pageHidden]);
+
+  /** Record an export (e.g. an analysis receipt) in the step log without changing the project */
+  const logExport = (detail: Record<string, unknown>) => updateActiveProject({}, { extra: [{ kind: 'exported', detail }] });
 
   // Group-comparison experiments offered as pilot data in the sample-size planner
   const pilots = useMemo(
@@ -524,6 +528,7 @@ export const App: React.FC = () => {
                 }
               `}</style>
               <CodeExportPanel project={activeProject} bundle={bundle} />
+              <ReceiptPanel project={activeProject} onExported={logExport} />
             </div>
           </section>
 
@@ -557,6 +562,7 @@ export const App: React.FC = () => {
           {mobileTab === 'code' && (
             <section className="mobile-only">
               <CodeExportPanel project={activeProject} bundle={bundle} />
+              <ReceiptPanel project={activeProject} onExported={logExport} />
             </section>
           )}
         </div>

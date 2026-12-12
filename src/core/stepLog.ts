@@ -36,7 +36,8 @@ export type LogEventKind =
   | 'setting_changed'
   | 'test_changed'
   | 'mode_changed'
-  | 'first_look';
+  | 'first_look'
+  | 'exported';
 
 export interface CellEdit {
   col: string; // column header at the time of the edit
