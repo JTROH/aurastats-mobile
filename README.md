@@ -107,3 +107,7 @@ Gemini key.
 ## Spreadsheet import
 
 `.csv`, `.tsv`, `.txt` and `.xlsx` (first sheet). Legacy `.xls` is not supported: save as `.xlsx` or CSV.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The statistics are provided as is, without warranty: check important results with a second tool, for example with the exported Python or R script.
