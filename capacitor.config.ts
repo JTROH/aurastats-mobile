@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'AuraStats Bench',
   webDir: 'dist',
   ios: {
-    contentInset: 'automatic',
+    contentInset: 'never', // the page fills the screen; CSS pads the safe areas with env(safe-area-inset-*)
   },
   android: {
     allowMixedContent: false,
