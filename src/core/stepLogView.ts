@@ -1,0 +1,148 @@
+/**
+ * Plain-language view of the step log (core/stepLog.ts) and the rule for the "first look".
+ * Pure functions: the timeline card and the tests use the same wording.
+ */
+
+import type { AnalysisBundle } from './pipeline';
+import type { CellEdit, LogEvent } from './stepLog';
+import type { AnalysisMode } from './types';
+
+/** Results must stay on screen this long, with no change to the project, to count as a look */
+export const FIRST_LOOK_MS = 2000;
+
+const MODE_LABELS: Record<AnalysisMode, string> = {
+  group: 'Compare Groups',
+  twoway: 'Two-Factor',
+  curve: 'Dose-Response',
+  linear: 'Standard Curve',
+  ddct: 'qPCR ΔΔCt',
+  doe: 'Factorial Screen',
+  power: 'Sample Size',
+  spc: 'SPC & Cpk',
+};
+
+const SETTING_LABELS: Record<string, string> = {
+  'groupOptions.design': 'Design',
+  'groupOptions.comparison': 'Comparisons',
+  'groupOptions.transform': 'Scale',
+  'groupOptions.techReps': 'Technical replicates per sample',
+  'groupOptions.tostMargin': 'Equivalence margin',
+  'groupOptions.alpha': 'α',
+  'curveOptions.model': 'Curve model',
+  'curveOptions.weighting': 'Curve weighting',
+  'curveOptions.fixBottom': 'Fixed bottom',
+  'curveOptions.fixTop': 'Fixed top',
+  'linearOptions.model': 'Fit',
+  'linearOptions.weighting': 'Fit weighting',
+  'ddctOptions.efficiencyTarget': 'Target efficiency (%)',
+  'ddctOptions.efficiencyRef': 'Reference efficiency (%)',
+  'spcConfig.lsl': 'LSL',
+  'spcConfig.usl': 'USL',
+  'spcConfig.target': 'Target',
+  'powerConfig.effectSize': 'Effect size',
+  'powerConfig.alpha': 'α',
+  'powerConfig.targetPower': 'Target power',
+  numberFormat: 'Decimal format',
+};
+
+/**
+ * True when the screen shows a real analysis result (not an error or an empty grid).
+ * The sample-size planner is not an analysis of data, so it never counts as a look.
+ */
+export function hasValidResult(mode: AnalysisMode, b: AnalysisBundle): boolean {
+  switch (mode) {
+    case 'group':
+      return !!b.group?.result && !b.group.result.undefinedReason && Number.isFinite(b.group.result.pValue);
+    case 'twoway':
+      return !!b.twoWay?.success;
+    case 'curve':
+      return !!b.curve?.success;
+    case 'linear':
+      return !!b.linear?.success;
+    case 'ddct':
+      return !!b.ddct?.success;
+    case 'doe':
+      return !!b.doe?.success;
+    case 'spc':
+      return !!b.spc?.success;
+    default:
+      return false;
+  }
+}
+
+/** What was on screen at the first look, kept with the event */
+export function firstLookDetail(mode: AnalysisMode, b: AnalysisBundle): Record<string, unknown> {
+  const r = mode === 'group' ? b.group?.result : null;
+  return r ? { mode, test: r.testName, p: r.pValue } : { mode };
+}
+
+const show = (v: unknown) => (v === null || v === undefined || v === '' ? '(none)' : String(v));
+const pTxt = (p: number) => (p < 0.0001 ? 'p < 0.0001' : `p = ${p.toFixed(p < 0.001 ? 4 : 3)}`);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const MAX_EDIT_LINES = 5;
+
+export interface EventText {
+  title: string;
+  lines: string[];
+}
+
+export function describeEvent(e: LogEvent): EventText {
+  const d = e.detail;
+  switch (e.kind) {
+    case 'log_started':
+      return { title: 'Log started', lines: ['This project is older than the step log. Earlier history is not known.'] };
+    case 'created': {
+      const mode = MODE_LABELS[d.mode as AnalysisMode] ?? show(d.mode);
+      const from = d.source === 'preset' ? 'from an example' : d.source === 'scan' ? 'from a scanned table' : 'blank';
+      return { title: `Project created (${from})`, lines: [`Analysis: ${mode}`] };
+    }
+    case 'data_imported':
+      return {
+        title: `Imported ${show(d.file)}`,
+        lines: [
+          `${show(d.rows)} rows, ${show(d.columns)} columns`,
+          d.sha256 ? `SHA-256 ${String(d.sha256).slice(0, 16)}…` : 'File fingerprint not available on this connection',
+        ],
+      };
+    case 'cells_edited': {
+      if (!e.afterFirstLook) return { title: `Data entered or edited (${plural(((d.cells as string[]) ?? []).length, 'cell')})`, lines: [] };
+      const edits = (d.edits as CellEdit[]) ?? [];
+      const lines = edits.slice(0, MAX_EDIT_LINES).map((x) => `${x.col}, row ${x.row}: ${show(x.from)} → ${show(x.to)}`);
+      if (edits.length > MAX_EDIT_LINES) lines.push(`and ${edits.length - MAX_EDIT_LINES} more`);
+      return { title: `Changed ${plural(edits.length, 'value')}`, lines };
+    }
+    case 'cells_compacted':
+      return { title: `${plural(Number(d.events) || 0, 'older edit')} summarized`, lines: ['The log was full, so the oldest edits were combined.'] };
+    case 'columns_changed': {
+      const lines: string[] = [];
+      ((d.added as string[]) ?? []).forEach((h) => lines.push(`Added column ${h}`));
+      ((d.removed as Array<{ header: string; nonEmpty: number }>) ?? []).forEach((c) =>
+        lines.push(`Removed column ${c.header} (${plural(c.nonEmpty, 'value')})`)
+      );
+      ((d.renamed as Array<{ from: string; to: string }>) ?? []).forEach((r) => lines.push(`Renamed ${r.from} → ${r.to}`));
+      return { title: 'Columns changed', lines };
+    }
+    case 'excluded':
+      return { title: `Excluded ${show(d.col)}, row ${show(d.row)} (value ${show(d.value)})`, lines: [`Reason: ${show(d.reason)}`] };
+    case 'restored':
+      return { title: `Restored ${show(d.col)}, row ${show(d.row)} (value ${show(d.value)})`, lines: [] };
+    case 'setting_changed': {
+      const path = String(d.path);
+      return { title: `${SETTING_LABELS[path] ?? path}: ${show(d.from)} → ${show(d.to)}`, lines: [] };
+    }
+    case 'test_changed':
+      return { title: `Test: ${show(d.from)} → ${show(d.to)}`, lines: [] };
+    case 'mode_changed':
+      return {
+        title: `Analysis: ${MODE_LABELS[d.from as AnalysisMode] ?? show(d.from)} → ${MODE_LABELS[d.to as AnalysisMode] ?? show(d.to)}`,
+        lines: [],
+      };
+    case 'first_look': {
+      const lines: string[] = [];
+      if (d.test) lines.push(`${String(d.test)}${typeof d.p === 'number' && Number.isFinite(d.p) ? `, ${pTxt(d.p)}` : ''}`);
+      return { title: 'First look at results', lines };
+    }
+    default:
+      return { title: String(e.kind), lines: [] };
+  }
+}

@@ -1,6 +1,8 @@
 # Step log: plan
 
-Status: Phase 1 is done (PR #1). Phases 2–5 are not built yet.
+Status: Phase 1 is done (PR #1). Phase 2 is built (branch `step-log-phase2`). Phases 3–5 are not built yet.
+
+First look, as built: a valid result is on screen (Results tab on phones, results column in view on wide screens) for 2 seconds with no change to the project. Any edit restarts the 2 seconds, so typing data while the results column is open is not a look. The sample-size planner never counts as a look.
 
 ## Goal
 

@@ -729,3 +729,61 @@ body,
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* Step log timeline (components/StepLogCard.tsx) */
+.step-log-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.step-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.step-log-item {
+  border-left: 3px solid var(--border);
+  padding: 4px 0 4px 10px;
+}
+.step-log-item.after-look {
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.step-log-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+.step-log-title {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.step-log-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.step-log-line {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.step-log-divider {
+  border-top: 2px dashed var(--warn);
+  margin: 6px 0;
+  padding-top: 6px;
+}
+.step-log-divider-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--warn);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

@@ -23,10 +23,12 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
+import { StepLogCard } from './components/StepLogCard';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
 import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
-import { applyPatchWithLog, makeEvent, sha256Hex } from './core/stepLog';
+import { applyPatchWithLog, hasFirstLook, makeEvent, markFirstLook, sha256Hex } from './core/stepLog';
+import { FIRST_LOOK_MS, firstLookDetail, hasValidResult } from './core/stepLogView';
 import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfig } from './core/types';
 import type { OcrSettings } from './ocr/types';
 import {
@@ -130,6 +132,28 @@ export const App: React.FC = () => {
 
   // Every mode goes through one parser + analysis pipeline (see core/pipeline.ts)
   const bundle = useMemo(() => runAnalysis(activeProject), [activeProject]);
+
+  // First look: a valid result stays on screen for FIRST_LOOK_MS with no change to the project.
+  // Any edit resets the timer, so typing data with the results column open is not a look.
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+  const [resultsVisible, setResultsVisible] = useState(false);
+  useEffect(() => {
+    const el = resultsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setResultsVisible(entry.isIntersecting), { threshold: 0.1 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
+  useEffect(() => {
+    if (!activeProject || !resultValid || !resultsVisible || hasFirstLook(activeProject)) return;
+    const id = activeProject.id;
+    const detail = firstLookDetail(activeProject.mode, bundle);
+    const t = setTimeout(() => {
+      setProjects((prev) => prev.map((p) => (p.id === id ? markFirstLook(p, Date.now(), detail) : p)));
+    }, FIRST_LOOK_MS);
+    return () => clearTimeout(t);
+  }, [activeProject, bundle, resultValid, resultsVisible]);
 
   // Group-comparison experiments offered as pilot data in the sample-size planner
   const pilots = useMemo(
@@ -480,14 +504,18 @@ export const App: React.FC = () => {
               interpolatedPoint={interpolatedPoint}
             />
 
-            <ResultsPanel
-              project={activeProject}
-              bundle={bundle}
-              onUpdate={updateActiveProject}
-              onInterpolatedPoint={setInterpolatedPoint}
-            />
+            <div ref={resultsRef}>
+              <ResultsPanel
+                project={activeProject}
+                bundle={bundle}
+                onUpdate={updateActiveProject}
+                onInterpolatedPoint={setInterpolatedPoint}
+              />
+            </div>
 
             <MethodsCard project={activeProject} bundle={bundle} />
+
+            <StepLogCard project={activeProject} />
           </section>
 
           {/* Mobile-only Code/Export Tab */}
