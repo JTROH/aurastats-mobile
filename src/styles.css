@@ -836,6 +836,8 @@ body,
 }
 .plan-form {
   display: grid;
+  /* One column that never grows wider than the card (long placeholders and selects on phones) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .plan-form .text-input {
