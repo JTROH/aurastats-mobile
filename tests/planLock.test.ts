@@ -269,15 +269,22 @@ describe('review fixes', () => {
     expect(inSentence('Target efficiency (%)')).toBe('target efficiency (%)');
   });
 
-  it('modes without Methods text still report the plan in the receipt summary', async () => {
+  it('SPC Methods text reports the plan deviations, with LSL in capitals', async () => {
     const spc = parityCases().find((c) => c.p.mode === 'spc')!.p as ExperimentProject;
     let p = await locked(ensureLog(JSON.parse(JSON.stringify(spc)), T0));
     p = applyPatchWithLog(p, { spcConfig: { ...(p.spcConfig ?? {}), lsl: 1 } }, T0 + 5000);
+    expect(methodsAndResults(p, runAnalysis(p))!.methods).toMatch(/Deviations from the plan: LSL changed from 9\.95 to 1\./);
+  });
+
+  it('when the analysis fails, the receipt summary still reports the plan', async () => {
+    const lin = parityCases().find((c) => c.p.mode === 'linear')!.p as ExperimentProject;
+    let p = await locked(ensureLog(JSON.parse(JSON.stringify(lin)), T0));
+    p = applyPatchWithLog(p, { columns: p.columns.map((c) => ({ ...c, cells: c.cells.slice(0, 1) })) }, T0 + 5000);
     const r = await buildReceipt(p, new Date(T0 + 6000));
     expect(r.methods).toBeNull();
     const md = receiptMarkdown(r);
     expect(md).toContain('## Analysis plan');
-    expect(md).toMatch(/Deviations from the plan: LSL changed from .+ to 1/);
+    expect(md).toContain('The analysis plan was locked in AuraStats Bench on 2026-12-12');
     expect(md).toContain('(device date; ');
   });
 });
