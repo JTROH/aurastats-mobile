@@ -134,4 +134,48 @@ describe('receipt: verify catches changes', () => {
     expect(sameValue('a', 'a')).toBe(true);
     expect(sameValue(1, undefined)).toBe(false);
   });
+
+  it('sameValue: tiny p-values are compared relatively, not swallowed by an absolute floor', () => {
+    expect(sameValue(2.1e-13, 9.0e-13)).toBe(false);
+    expect(sameValue(1e-20, 1e-20 * (1 + 1e-12))).toBe(true);
+    expect(sameValue(0, 0)).toBe(true);
+  });
+
+  it('a changed tiny p-value is caught', async () => {
+    const r = await roundTrip(await buildReceipt(base));
+    const p = r.results.p as number;
+    expect(p).toBeLessThan(1e-6);
+    r.results.p = p * 4;
+    expect((await verifyReceipt(r)).ok).toBe(false);
+  });
+
+  it('rejects a receipt whose columns have the wrong shape', () => {
+    const bad = (columns: unknown) =>
+      parseReceipt(JSON.stringify({ format: RECEIPT_FORMAT, project: { ...base, columns }, results: {} })).error;
+    expect(bad([{ id: 'a', header: 'A' }])).toContain('damaged');
+    expect(bad([{ id: 'a', header: 'A', cells: [{ value: 3 }] }])).toContain('damaged');
+    expect(bad(base.columns)).toBeUndefined();
+  });
+
+  it('sameValue: tiny p-values are compared relatively, not swallowed by an absolute floor', () => {
+    expect(sameValue(2.1e-13, 9.0e-13)).toBe(false);
+    expect(sameValue(1e-20, 1e-20 * (1 + 1e-12))).toBe(true);
+    expect(sameValue(0, 0)).toBe(true);
+  });
+
+  it('a changed tiny p-value is caught', async () => {
+    const r = await roundTrip(await buildReceipt(base));
+    const p = r.results.p as number;
+    expect(p).toBeLessThan(1e-6);
+    r.results.p = p * 4;
+    expect((await verifyReceipt(r)).ok).toBe(false);
+  });
+
+  it('rejects a receipt whose columns have the wrong shape', () => {
+    const bad = (columns: unknown) =>
+      parseReceipt(JSON.stringify({ format: RECEIPT_FORMAT, project: { ...base, columns }, results: {} })).error;
+    expect(bad([{ id: 'a', header: 'A' }])).toContain('damaged');
+    expect(bad([{ id: 'a', header: 'A', cells: [{ value: 3 }] }])).toContain('damaged');
+    expect(bad(base.columns)).toBeUndefined();
+  });
 });

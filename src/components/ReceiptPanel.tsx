@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { CheckCircle2, FileCheck2, FileText, ShieldCheck, XCircle } from 'lucide-react';
-import { buildReceipt, parseReceipt, receiptMarkdown, verifyReceipt, type VerifyReport } from '../core/receipt';
+import { buildReceipt, MAX_RECEIPT_BYTES, parseReceipt, receiptMarkdown, verifyReceipt, type VerifyReport } from '../core/receipt';
 import type { ExperimentProject } from '../core/types';
 import { exportTextFile } from '../storage/nativeBridge';
 
@@ -10,7 +10,11 @@ interface ReceiptPanelProps {
   onExported: (detail: Record<string, unknown>) => void;
 }
 
-const fmt = (v: unknown) => (v === undefined ? '(missing)' : v === null ? 'NA' : typeof v === 'number' ? Number(v.toPrecision(6)).toString() : String(v));
+/** Full precision, so two values that differ never look the same in the mismatch table */
+const fmt = (v: unknown) => (v === undefined ? '(missing)' : v === null ? 'NA' : String(v));
+
+/** The native share sheet rejects when the user closes it; that is not an error */
+const isShareCancel = (err: unknown) => err instanceof Error && /cancel/i.test(err.message);
 
 /**
  * Analysis receipt: export one JSON file that holds the data, settings, step log, results and
@@ -40,6 +44,7 @@ export const ReceiptPanel: React.FC<ReceiptPanelProps> = ({ project, onExported 
       }
       onExported({ what: kind === 'json' ? 'receipt' : 'receipt_summary', dataSha256: r.dataSha256 });
     } catch (err) {
+      if (isShareCancel(err)) return;
       setError(err instanceof Error ? err.message : 'Could not export the receipt.');
     } finally {
       setBusy(false);
@@ -50,6 +55,11 @@ export const ReceiptPanel: React.FC<ReceiptPanelProps> = ({ project, onExported 
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_RECEIPT_BYTES) {
+      setReport(null);
+      setError(`This file is too large to be a receipt (limit ${MAX_RECEIPT_BYTES / 1024 / 1024} MB).`);
+      return;
+    }
     setBusy(true);
     setError(null);
     setReport(null);
@@ -61,8 +71,8 @@ export const ReceiptPanel: React.FC<ReceiptPanelProps> = ({ project, onExported 
       }
       const rep = await verifyReceipt(parsed.receipt);
       setReport({ ...rep, title: parsed.receipt.project.title, file: file.name });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not check the receipt.');
+    } catch {
+      setError('Could not re-run this receipt. The data or settings in the file may be damaged.');
     } finally {
       setBusy(false);
     }

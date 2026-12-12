@@ -25,7 +25,10 @@ export { APP_VERSION };
 
 /** Relative tolerance for "same number" (the engine is deterministic; this absorbs float printing) */
 export const MATCH_REL_TOL = 1e-9;
-export const MATCH_ABS_TOL = 1e-12;
+/** Absolute floor only for values at or next to exact zero; tiny p-values (1e-15) still compare relatively */
+export const MATCH_ABS_TOL = 1e-300;
+/** Largest receipt file Verify will open */
+export const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
 
 export const RECEIPT_LIMITS =
   'This receipt is a record made on one device. It shows that the results follow from the stored data and settings when the analysis is re-run. It is not tamper-proof: the device clock and this file can be changed.';
@@ -237,6 +240,15 @@ export function parseReceipt(text: string): { receipt?: Receipt; error?: string 
   if (!r.project || !Array.isArray(r.project.columns) || typeof r.project.mode !== 'string' || !r.results || typeof r.results !== 'object') {
     return { error: 'This receipt is missing its data or its results.' };
   }
+  const columnsOk = r.project.columns.every(
+    (c) =>
+      c &&
+      typeof c === 'object' &&
+      typeof c.header === 'string' &&
+      Array.isArray(c.cells) &&
+      c.cells.every((x) => x && typeof x === 'object' && typeof x.value === 'string')
+  );
+  if (!columnsOk) return { error: 'The data in this receipt is damaged (a column or cell has the wrong shape).' };
   return { receipt: r as Receipt };
 }
 

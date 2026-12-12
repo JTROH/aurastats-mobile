@@ -284,6 +284,7 @@ export function appendEvents(log: LogEvent[], events: LogEvent[], max: number = 
  * Apply a patch to a project and record what it changed. This is the one path the app
  * should use for edits. `extra` events (e.g. a file import) replace the automatic cell
  * diff when `replaceDiff` is set, so a 500-cell import is one event, not 500 edits.
+ * An empty patch only adds the extra events (e.g. an export) and keeps `updatedAt`.
  */
 export function applyPatchWithLog(
   prev: ExperimentProject,
@@ -292,7 +293,8 @@ export function applyPatchWithLog(
   opts: { extra?: Array<{ kind: LogEventKind; detail: Record<string, unknown> }>; replaceDiff?: boolean } = {}
 ): ExperimentProject {
   const base = ensureLog(prev, at);
-  const next: ExperimentProject = { ...base, ...patch, log: base.log, updatedAt: at };
+  const logOnly = Object.keys(patch).length === 0;
+  const next: ExperimentProject = { ...base, ...patch, log: base.log, updatedAt: logOnly ? base.updatedAt : at };
   const afterFirstLook = hasFirstLook(base);
   const auto = diffToEvents(base, next, { at, afterFirstLook });
   const extra = (opts.extra ?? []).map((e) => makeEvent(e.kind, e.detail, at, afterFirstLook));
