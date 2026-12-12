@@ -5,6 +5,7 @@ import {
   buildPlan,
   canLockPlan,
   planDeviations,
+  nPlanText,
   planIntact,
   planSettings,
   settingLabel,
@@ -20,6 +21,8 @@ interface PlanLockCardProps {
   /** All projects, to offer the n from a sample-size plan */
   projects: ExperimentProject[];
   onLock: (plan: LockedPlan) => void;
+  /** Called when the lock form opens or closes: the first-look timer waits while it is open */
+  onFormOpenChange?: (open: boolean) => void;
 }
 
 const time = (at: number) =>
@@ -29,7 +32,7 @@ const time = (at: number) =>
  * Analysis plan: lock the test, settings, planned n and exclusion rule before looking at results.
  * After the lock, the card lists every deviation from the plan.
  */
-export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, projects, onLock }) => {
+export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, projects, onLock, onFormOpenChange }) => {
   const [open, setOpen] = useState(false);
   const [primary, setPrimary] = useState('');
   const [plannedN, setPlannedN] = useState('');
@@ -46,13 +49,24 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
     () =>
       projects
         .filter((p) => p.mode === 'power')
-        .map((p) => ({ id: p.id, title: p.title, n: runAnalysis(p).power?.requiredNPerGroup }))
-        .filter((p): p is { id: string; title: string; n: number } => typeof p.n === 'number' && Number.isFinite(p.n) && p.n > 0),
+        .map((p) => {
+          const r = runAnalysis(p).power;
+          return { id: p.id, title: p.title, n: r?.requiredNPerGroup, enrol: r?.adjustedNPerGroup };
+        })
+        .filter((p): p is { id: string; title: string; n: number; enrol: number | undefined } => typeof p.n === 'number' && Number.isFinite(p.n) && p.n > 0),
     [projects]
   );
 
+  // The first-look timer waits while the form is open (see App.tsx)
+  const formShown = open && !project.plan && canLockPlan(project.mode);
+  useEffect(() => {
+    onFormOpenChange?.(formShown);
+  }, [formShown, onFormOpenChange]);
+  useEffect(() => () => onFormOpenChange?.(false), [onFormOpenChange]);
+
   useEffect(() => {
     let live = true;
+    setIntact(null);
     if (plan) planIntact(plan).then((ok) => live && setIntact(ok));
     return () => {
       live = false;
@@ -82,6 +96,7 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
         {
           primaryComparison: primary,
           plannedN: n,
+          plannedNMax: sp && typeof sp.enrol === 'number' ? sp.enrol : null,
           plannedNSource: sp ? { projectId: sp.id, title: sp.title } : null,
           exclusionRule: rule,
         },
@@ -105,7 +120,7 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
         </div>
         {plan && (
           <span className={`plan-badge ${dev?.none ? 'ok' : 'warn'}`}>
-            {dev?.none ? 'No deviations' : `${(dev?.settings.length ?? 0) + (dev?.data.length ?? 0) + (dev?.n && (dev.n.short.length || dev.n.over.length) ? 1 : 0)} deviation(s)`}
+            {dev?.none ? 'No deviations' : `${(dev?.settings.length ?? 0) + (dev?.data.length ?? 0) + (dev?.addedColumns.length ?? 0) + (dev?.n && (dev.n.short.length || dev.n.over.length) ? 1 : 0)} deviation(s)`}
           </span>
         )}
       </div>
@@ -181,7 +196,7 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
                   <option value="">From a sample-size plan…</option>
                   {sizePlans.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.title} (n = {s.n})
+                      {s.title} (n = {s.n}{s.enrol && s.enrol > s.n ? `, enroll ${s.enrol}` : ''})
                     </option>
                   ))}
                 </select>
@@ -236,7 +251,7 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
               <li>
                 <span>Planned n per group</span>
                 <span>
-                  {plan.plannedN}
+                  {nPlanText(plan)}
                   {plan.plannedNSource ? ` (from "${plan.plannedNSource.title}")` : ''}
                 </span>
               </li>
@@ -270,9 +285,10 @@ export const PlanLockCard: React.FC<PlanLockCardProps> = ({ project, bundle, pro
                     {d.afterFirstLook ? ' · after the first look' : ''}
                   </li>
                 ))}
+                {dev.addedColumns.length > 0 && <li>Added after the lock: {dev.addedColumns.join(', ')}</li>}
                 {dev.n && (dev.n.short.length > 0 || dev.n.over.length > 0) && (
                   <li>
-                    n planned {dev.n.planned} per group; achieved {dev.n.groups.map((g) => `${g.name} ${g.n}`).join(', ')}
+                    n planned {nPlanText(plan)} per group; achieved {dev.n.groups.map((g) => `${g.name} ${g.n}`).join(', ')}
                   </li>
                 )}
               </ul>

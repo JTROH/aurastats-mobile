@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   afterLookSentence,
+  inSentence,
   buildPlan,
   canLockPlan,
   planDeviations,
@@ -205,8 +206,14 @@ describe('Methods text', () => {
     p = exclude(p, 0, 1, 'Outlier', T0 + 2000);
     p = applyPatchWithLog(p, { testChoice: 'kruskal' }, T0 + 3000);
     const s = afterLookSentence(p);
-    expect(s).toBe('After the results were first viewed, there was 1 exclusion and 1 test change (each is listed in the step log).');
+    expect(s).toBe('After the results were first viewed, there were 1 exclusion and 1 test change (each is listed in the step log).');
     expect(methodsAndResults(p, runAnalysis(p))!.methods).toContain(s);
+  });
+
+  it('one change after the first look: "there was"', () => {
+    let p = markFirstLook(base(), T0 + 500, { mode: 'group' });
+    p = applyPatchWithLog(p, { testChoice: 'kruskal' }, T0 + 3000);
+    expect(afterLookSentence(p)).toBe('After the results were first viewed, there was 1 test change (each is listed in the step log).');
   });
 
   it('no first look, no sentence', () => {
@@ -220,5 +227,57 @@ describe('Methods text', () => {
     expect(r.methods?.methods).toContain('There were no deviations from the locked plan.');
     expect(receiptMarkdown(r)).toContain(`before the results were viewed (plan SHA-256 ${p.plan!.sha256})`);
     expect(receiptMarkdown(await buildReceipt(base()))).toContain('- Analysis plan: not locked');
+  });
+});
+
+describe('review fixes', () => {
+  it('a column with data added after the lock is a deviation; an empty one is not', async () => {
+    let p = await locked(base());
+    const fresh = (header: string, values: string[]) => ({ id: `new-${header}`, header, cells: values.map((value) => ({ value })) });
+    p = applyPatchWithLog(p, { columns: [...p.columns, fresh('Empty', ['', ''])] }, T0 + 4000);
+    expect(dev(p).none).toBe(true);
+    p = applyPatchWithLog(p, { columns: [...p.columns, fresh('Compound C', ['1.1', '1.2', '1.3'])] }, T0 + 5000);
+    const d = dev(p);
+    expect(d.addedColumns).toEqual(['Compound C']);
+    expect(d.none).toBe(false);
+    expect(planSentences(p, runAnalysis(p))).toContain('a column (Compound C) was added after the lock');
+  });
+
+  it('the dropout allowance: n up to the enrollment target is on plan', async () => {
+    const p = await locked(base(), { plannedN: 4, plannedNMax: 5 });
+    expect(p.plan!.plannedNMax).toBe(5);
+    expect(dev(p).none).toBe(true);
+    expect(planSentences(p, runAnalysis(p))).toContain('the planned n (4 to 5 per group)');
+    const q = await locked(base(), { plannedN: 3, plannedNMax: 4 });
+    expect(dev(q).n?.over).toHaveLength(3);
+    expect(planSentences(q, runAnalysis(q))).toContain('the planned n was 3 to 4 per group');
+    expect((await buildPlan(base(), { plannedN: 6, plannedNMax: 6 }, T0)).plannedNMax).toBeNull();
+    expect((await buildPlan(base(), { plannedNMax: 6 }, T0)).plannedNMax).toBeNull();
+  });
+
+  it('events after the lock are found by log order, not by the device clock', async () => {
+    let p = await locked(base(), {}, T0 + 10_000);
+    // The clock moved back: this exclusion has an earlier time than the lock
+    p = exclude(p, 0, 0, 'Pipetting error', T0 + 5_000);
+    expect(dev(p).data.map((d) => d.kind)).toEqual(['excluded']);
+  });
+
+  it('setting labels keep acronyms and symbols in sentences', () => {
+    expect(inSentence('Scale')).toBe('scale');
+    expect(inSentence('LSL')).toBe('LSL');
+    expect(inSentence('α')).toBe('α');
+    expect(inSentence('Target efficiency (%)')).toBe('target efficiency (%)');
+  });
+
+  it('modes without Methods text still report the plan in the receipt summary', async () => {
+    const spc = parityCases().find((c) => c.p.mode === 'spc')!.p as ExperimentProject;
+    let p = await locked(ensureLog(JSON.parse(JSON.stringify(spc)), T0));
+    p = applyPatchWithLog(p, { spcConfig: { ...(p.spcConfig ?? {}), lsl: 1 } }, T0 + 5000);
+    const r = await buildReceipt(p, new Date(T0 + 6000));
+    expect(r.methods).toBeNull();
+    const md = receiptMarkdown(r);
+    expect(md).toContain('## Analysis plan');
+    expect(md).toMatch(/Deviations from the plan: LSL changed from .+ to 1/);
+    expect(md).toContain('(device date; ');
   });
 });

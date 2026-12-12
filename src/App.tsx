@@ -157,7 +157,9 @@ export const App: React.FC = () => {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
   const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
-  const modalOpen = showScanModal || showProjectsModal || showSettingsModal;
+  // The plan lock form counts as a modal: filling it in is not looking at the results
+  const [planFormOpen, setPlanFormOpen] = useState(false);
+  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || planFormOpen;
   useEffect(() => {
     if (!activeProject) return;
     const ok = canStartFirstLook({
@@ -401,7 +403,7 @@ export const App: React.FC = () => {
                 .desktop-only-col { display: none; }
               }
             `}</style>
-            <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} />
+            <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} onFormOpenChange={setPlanFormOpen} />
             {activeProject.mode === 'power' ? (
               <PowerPlannerPanel
                 pilots={pilots}

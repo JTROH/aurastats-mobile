@@ -13,6 +13,7 @@
 import { version as APP_VERSION } from '../../package.json';
 import { generatePythonCode, generateRCode, tidyCSV } from './codegen';
 import { runAnalysis, type AnalysisBundle } from './pipeline';
+import { afterLookSentence, isoDate, planSentences } from './planLock';
 import { methodsAndResults } from './report';
 import { sha256Hex } from './stepLog';
 import { describeEvent } from './stepLogView';
@@ -288,12 +289,15 @@ export function receiptMarkdown(r: Receipt): string {
     `- Analysis: ${p.mode}, test choice ${p.testChoice}`,
     `- Data SHA-256 (tidy CSV): ${r.dataSha256 ?? 'not available'}`,
     p.plan
-      ? `- Analysis plan: locked ${new Date(p.plan.lockedAt).toISOString()}, ${p.plan.afterFirstLook ? 'after' : 'before'} the results were viewed (plan SHA-256 ${p.plan.sha256 ?? 'not available'})`
+      ? `- Analysis plan: locked ${isoDate(p.plan.lockedAt)} (device date; ${new Date(p.plan.lockedAt).toISOString()} UTC), ${p.plan.afterFirstLook ? 'after' : 'before'} the results were viewed (plan SHA-256 ${p.plan.sha256 ?? 'not available'})`
       : '- Analysis plan: not locked',
     '',
   ];
   if (r.methods) {
     lines.push('## Methods', '', r.methods.methods, '', '## Results', '', r.methods.results, '');
+  } else if (p.plan) {
+    // Modes without Methods text still report the plan and its deviations
+    lines.push('## Analysis plan', '', [planSentences(p, runAnalysis(p)), afterLookSentence(p)].filter(Boolean).join(' '), '');
   }
   lines.push('## Key numbers', '', '| Key | Value |', '|---|---|');
   Object.entries(r.results).forEach(([k, v]) => lines.push(`| ${k.replace(/\|/g, '\\|')} | ${fmt(v)} |`));

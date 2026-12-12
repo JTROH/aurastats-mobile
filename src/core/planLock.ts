@@ -23,6 +23,8 @@ export interface PlanInput {
   primaryComparison?: string;
   /** Planned biological replicates per group (optional) */
   plannedN?: number | null;
+  /** Highest n per group that is still on plan (e.g. the enrollment target with expected dropout) */
+  plannedNMax?: number | null;
   /** Where the planned n came from, e.g. a sample-size project */
   plannedNSource?: { projectId: string; title: string } | null;
   /** Written rule, e.g. "Exclude wells with Ct > 35 or a pipetting note" */
@@ -39,10 +41,14 @@ export interface LockedPlan {
   settings: Record<string, unknown>;
   primaryComparison: string | null;
   plannedN: number | null;
+  /** Up to this n per group is still on plan (null = exactly plannedN) */
+  plannedNMax: number | null;
   plannedNSource: { projectId: string; title: string } | null;
   exclusionRule: string | null;
   /** Values already excluded at the lock (they are part of the plan, not deviations) */
   excludedAtLock: number;
+  /** Ids of the data columns (groups, factors) at the lock */
+  columnIds: string[];
   /** SHA-256 of the plan content above (null where Web Crypto is unavailable) */
   sha256: string | null;
 }
@@ -100,14 +106,18 @@ function planContent(plan: Omit<LockedPlan, 'sha256'>): string {
       .map((k) => [k, plan.settings[k]]),
     plan.primaryComparison,
     plan.plannedN,
+    plan.plannedNMax,
     plan.plannedNSource,
     plan.exclusionRule,
     plan.excludedAtLock,
+    plan.columnIds,
   ]);
 }
 
 export async function buildPlan(p: ExperimentProject, input: PlanInput, at: number): Promise<LockedPlan> {
-  const n = input.plannedN;
+  const posInt = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.round(v) : null);
+  const plannedN = posInt(input.plannedN);
+  const max = posInt(input.plannedNMax);
   const base: Omit<LockedPlan, 'sha256'> = {
     version: 1,
     lockedAt: at,
@@ -115,10 +125,12 @@ export async function buildPlan(p: ExperimentProject, input: PlanInput, at: numb
     mode: p.mode,
     settings: planSettings(p),
     primaryComparison: clean(input.primaryComparison),
-    plannedN: typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.round(n) : null,
+    plannedN,
+    plannedNMax: plannedN !== null && max !== null && max > plannedN ? max : null,
     plannedNSource: input.plannedNSource ?? null,
     exclusionRule: clean(input.exclusionRule),
     excludedAtLock: countExcluded(p),
+    columnIds: p.columns.map((c) => c.id),
   };
   return { ...base, sha256: await sha256Hex(new TextEncoder().encode(planContent(base))) };
 }
@@ -158,6 +170,8 @@ export interface DeviationEvent {
 
 export interface NCheck {
   planned: number;
+  /** Highest n that is still on plan */
+  plannedMax: number;
   groups: { name: string; n: number }[];
   /** Groups with fewer replicates than planned */
   short: string[];
@@ -169,12 +183,20 @@ export interface PlanDeviations {
   settings: SettingDeviation[];
   /** Exclusions, restorations, imports and removed columns after the lock */
   data: DeviationEvent[];
+  /** Columns with data that were not there at the lock (new groups or factors) */
+  addedColumns: string[];
   n: NCheck | null;
   /** True when nothing differs from the plan */
   none: boolean;
 }
 
 export const settingLabel = (path: string) => (path === 'mode' ? 'Analysis' : path === 'testChoice' ? 'Test' : SETTING_LABELS[path] ?? path);
+
+/** Lower-case a label for use inside a sentence, but keep acronyms (LSL) and symbols (α) */
+export function inSentence(label: string): string {
+  const second = label.charAt(1);
+  return second && second !== second.toUpperCase() ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+}
 
 export function settingValue(path: string, v: unknown): string {
   if (path === 'mode') return MODE_LABELS[v as AnalysisMode] ?? show(v);
@@ -202,8 +224,12 @@ export function planDeviations(plan: LockedPlan, p: ExperimentProject, b: Analys
     .sort((a, b) => (a === 'mode' ? -1 : b === 'mode' ? 1 : 0))
     .map((k) => ({ path: k, label: settingLabel(k), planned: norm(plan.settings[k]), actual: norm(now[k]) }));
 
-  const data: DeviationEvent[] = (p.log ?? [])
-    .filter((e) => e.at > plan.lockedAt && DATA_KINDS.has(e.kind))
+  // Events after the lock, by their place in the append-only log (the device clock can move back)
+  const log = p.log ?? [];
+  const lockIdx = log.map((e) => e.kind).lastIndexOf('plan_locked');
+  const afterLock = lockIdx >= 0 ? log.slice(lockIdx + 1) : log.filter((e) => e.at > plan.lockedAt);
+  const data: DeviationEvent[] = afterLock
+    .filter((e) => DATA_KINDS.has(e.kind))
     // A column change counts only when a column with data was removed
     .filter((e) => e.kind !== 'columns_changed' || ((e.detail.removed as { nonEmpty?: number }[] | undefined) ?? []).some((c) => (c.nonEmpty ?? 0) > 0))
     .map((e) => {
@@ -211,17 +237,25 @@ export function planDeviations(plan: LockedPlan, p: ExperimentProject, b: Analys
       return { at: e.at, afterFirstLook: e.afterFirstLook, kind: e.kind, text: t.lines.length ? `${t.title} (${t.lines.join('; ')})` : t.title };
     });
 
+  // A column that holds data now and was not there at the lock adds a group (or factor)
+  const atLock = new Set(plan.columnIds ?? p.columns.map((c) => c.id));
+  const addedColumns = p.columns.filter((c) => !atLock.has(c.id) && c.cells.some((x) => x.value.trim() !== '')).map((c) => c.header);
+
   let n: NCheck | null = null;
   const groups = achievedN(p.mode, b);
   if (plan.plannedN && groups && groups.length) {
+    const lo = plan.plannedN;
+    const hi = plan.plannedNMax ?? lo;
     n = {
-      planned: plan.plannedN,
+      planned: lo,
+      plannedMax: hi,
       groups,
-      short: groups.filter((g) => g.n < plan.plannedN!).map((g) => g.name),
-      over: groups.filter((g) => g.n > plan.plannedN!).map((g) => g.name),
+      short: groups.filter((g) => g.n < lo).map((g) => g.name),
+      over: groups.filter((g) => g.n > hi).map((g) => g.name),
     };
   }
-  return { settings, data, n, none: settings.length === 0 && data.length === 0 && (!n || (n.short.length === 0 && n.over.length === 0)) };
+  const nOk = !n || (n.short.length === 0 && n.over.length === 0);
+  return { settings, data, addedColumns, n, none: settings.length === 0 && data.length === 0 && addedColumns.length === 0 && nOk };
 }
 
 const pad = (x: number) => String(x).padStart(2, '0');
@@ -230,6 +264,9 @@ export const isoDate = (at: number) => {
   const d = new Date(at);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+
+/** "26", or "26 to 29" when the plan allows for dropout */
+export const nPlanText = (plan: LockedPlan) => (plan.plannedNMax ? `${plan.plannedN} to ${plan.plannedNMax}` : `${plan.plannedN}`);
 
 const plural = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 const listText = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -242,7 +279,7 @@ export function planSentences(p: ExperimentProject, b: AnalysisBundle): string {
   const what = [
     'the test and settings',
     plan.primaryComparison ? `the primary comparison (${plan.primaryComparison})` : '',
-    plan.plannedN ? `the planned n (${plan.plannedN} per group${plan.plannedNSource ? `, from the sample-size plan "${plan.plannedNSource.title}"` : ''})` : '',
+    plan.plannedN ? `the planned n (${nPlanText(plan)} per group${plan.plannedNSource ? `, from the sample-size plan "${plan.plannedNSource.title}"` : ''})` : '',
     plan.exclusionRule ? `the exclusion rule ("${plan.exclusionRule}")` : '',
   ].filter(Boolean);
   parts.push(
@@ -254,7 +291,11 @@ export function planSentences(p: ExperimentProject, b: AnalysisBundle): string {
     parts.push('There were no deviations from the locked plan.');
   } else {
     const items: string[] = [];
-    dev.settings.forEach((s) => items.push(`${s.label.toLowerCase() === 'α' ? 'α' : s.label.toLowerCase()} changed from ${settingValue(s.path, s.planned)} to ${settingValue(s.path, s.actual)}`));
+    dev.settings.forEach((s) => items.push(`${inSentence(s.label)} changed from ${settingValue(s.path, s.planned)} to ${settingValue(s.path, s.actual)}`));
+    if (dev.addedColumns.length) {
+      const k = dev.addedColumns.length;
+      items.push(`${k === 1 ? 'a column' : `${k} columns`} (${listText(dev.addedColumns)}) ${k === 1 ? 'was' : 'were'} added after the lock`);
+    }
     const ex = dev.data.filter((d) => d.kind === 'excluded').length;
     const re = dev.data.filter((d) => d.kind === 'restored').length;
     const im = dev.data.filter((d) => d.kind === 'data_imported').length;
@@ -264,7 +305,7 @@ export function planSentences(p: ExperimentProject, b: AnalysisBundle): string {
     if (im) items.push(`the data were replaced by ${plural(im, 'import')} after the lock`);
     if (col) items.push(`${plural(col, 'column change')} removed data after the lock`);
     if (dev.n && (dev.n.short.length || dev.n.over.length)) {
-      items.push(`the planned n was ${dev.n.planned} per group and the achieved n was ${dev.n.groups.map((g) => `${g.name} ${g.n}`).join(', ')}`);
+      items.push(`the planned n was ${nPlanText(plan)} per group and the achieved n was ${dev.n.groups.map((g) => `${g.name} ${g.n}`).join(', ')}`);
     }
     parts.push(`Deviations from the plan: ${items.join('; ')}.`);
   }
@@ -305,5 +346,6 @@ export function afterLookSentence(p: ExperimentProject): string {
     const many = Object.values(CHANGE_LABELS).find((l) => l![0] === one)![1];
     return `${k} ${k === 1 ? one : many}`;
   });
-  return `After the results were first viewed, there ${counts.get(order[0])! === 1 ? 'was' : 'were'} ${listText(items)} (each is listed in the step log).`;
+  const one = order.length === 1 && counts.get(order[0]) === 1;
+  return `After the results were first viewed, there ${one ? 'was' : 'were'} ${listText(items)} (each is listed in the step log).`;
 }
