@@ -19,6 +19,8 @@ import { Charts } from './components/Charts';
 import { CodeExportPanel } from './components/CodeExportPanel';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
+import { PlanLockCard } from './components/PlanLockCard';
+import { planEventDetail, type LockedPlan } from './core/planLock';
 import { ProjectsModal } from './components/ProjectsModal';
 import { ReceiptPanel } from './components/ReceiptPanel';
 import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
@@ -155,7 +157,9 @@ export const App: React.FC = () => {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
   const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
-  const modalOpen = showScanModal || showProjectsModal || showSettingsModal;
+  // The plan lock form counts as a modal: filling it in is not looking at the results
+  const [planFormOpen, setPlanFormOpen] = useState(false);
+  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || planFormOpen;
   useEffect(() => {
     if (!activeProject) return;
     const ok = canStartFirstLook({
@@ -181,6 +185,12 @@ export const App: React.FC = () => {
     }, firstLookDelay(wide));
     return () => clearTimeout(t);
   }, [activeProject, bundle, resultValid, resultsVisible, gridFocused, modalOpen, pageHidden]);
+
+  /** Lock the analysis plan once; the lock is recorded in the step log */
+  const lockPlan = (plan: LockedPlan) => {
+    if (!activeProject || activeProject.plan) return;
+    updateActiveProject({ plan }, { extra: [{ kind: 'plan_locked', detail: planEventDetail(plan) }] });
+  };
 
   /** Record an export (e.g. an analysis receipt) in the step log without changing the project */
   const logExport = (detail: Record<string, unknown>) => updateActiveProject({}, { extra: [{ kind: 'exported', detail }] });
@@ -393,6 +403,7 @@ export const App: React.FC = () => {
                 .desktop-only-col { display: none; }
               }
             `}</style>
+            <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} onFormOpenChange={setPlanFormOpen} />
             {activeProject.mode === 'power' ? (
               <PowerPlannerPanel
                 pilots={pilots}

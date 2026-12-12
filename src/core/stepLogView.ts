@@ -40,7 +40,7 @@ export function firstLookDelay(wideScreen: boolean): number {
   return wideScreen ? FIRST_LOOK_WIDE_MS : FIRST_LOOK_MS;
 }
 
-const MODE_LABELS: Record<AnalysisMode, string> = {
+export const MODE_LABELS: Record<AnalysisMode, string> = {
   group: 'Compare Groups',
   twoway: 'Two-Factor',
   curve: 'Dose-Response',
@@ -51,7 +51,7 @@ const MODE_LABELS: Record<AnalysisMode, string> = {
   spc: 'SPC & Cpk',
 };
 
-const SETTING_LABELS: Record<string, string> = {
+export const SETTING_LABELS: Record<string, string> = {
   'groupOptions.design': 'Design',
   'groupOptions.comparison': 'Comparisons',
   'groupOptions.transform': 'Scale',
@@ -106,12 +106,12 @@ export function firstLookDetail(mode: AnalysisMode, b: AnalysisBundle): Record<s
   return r ? { mode, test: r.testName, p: r.pValue } : { mode };
 }
 
-const show = (v: unknown) => (v === null || v === undefined || v === '' ? '(none)' : String(v));
+export const show = (v: unknown) => (v === null || v === undefined || v === '' ? '(none)' : String(v));
 const pTxt = (p: number) => (p < 0.0001 ? 'p < 0.0001' : `p = ${p.toFixed(p < 0.001 ? 4 : 3)}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const MAX_EDIT_LINES = 5;
 /** Readable test name, the same wording as the test menu */
-const testName = (v: unknown) => {
+export const testName = (v: unknown) => {
   try {
     return testLabel(v as GroupTestChoice) ?? show(v);
   } catch {
@@ -180,6 +180,15 @@ export function describeEvent(e: LogEvent): EventText {
       if (d.test) lines.push(`${String(d.test)}${typeof d.p === 'number' && Number.isFinite(d.p) ? `, ${pTxt(d.p)}` : ''}`);
       return { title: 'First look at results', lines };
     }
+    case 'plan_locked':
+      return {
+        title: d.afterFirstLook ? 'Analysis plan locked (after results were seen)' : 'Analysis plan locked',
+        lines: [
+          ...(d.plannedN ? [`Planned n: ${show(d.plannedN)} per group`] : []),
+          ...(d.exclusionRule ? [`Exclusion rule: ${show(d.exclusionRule)}`] : []),
+          d.sha256 ? `Plan SHA-256 ${String(d.sha256).slice(0, 16)}…` : 'Plan fingerprint not available on this connection',
+        ],
+      };
     case 'exported':
       return {
         title: `Exported ${d.what === 'receipt' ? 'analysis receipt' : show(d.what)}`,

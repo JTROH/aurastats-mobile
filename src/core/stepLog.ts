@@ -37,7 +37,8 @@ export type LogEventKind =
   | 'test_changed'
   | 'mode_changed'
   | 'first_look'
-  | 'exported';
+  | 'exported'
+  | 'plan_locked';
 
 export interface CellEdit {
   col: string; // column header at the time of the edit
@@ -94,7 +95,7 @@ export function markFirstLook(p: ExperimentProject, at: number, detail: Record<s
 type SettingKey = 'groupOptions' | 'curveOptions' | 'linearOptions' | 'ddctOptions' | 'spcConfig' | 'powerConfig';
 
 /** Defaults the app applies when an options object is missing, so "missing → default" is not logged as a change */
-const SETTING_DEFAULTS: Record<SettingKey, Record<string, unknown>> = {
+export const SETTING_DEFAULTS: Record<SettingKey, Record<string, unknown>> = {
   groupOptions: { ...DEFAULT_GROUP_OPTIONS },
   curveOptions: { model: '4PL', weighting: 'none' },
   linearOptions: { model: 'linear', weighting: 'none' },

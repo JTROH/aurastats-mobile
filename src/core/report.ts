@@ -4,6 +4,7 @@
  * and effect sizes with CIs, which reviewers most often find missing.
  */
 
+import { afterLookSentence, planSentences } from './planLock';
 import type { AnalysisBundle } from './pipeline';
 import { DEFAULT_GROUP_OPTIONS, type ExperimentProject } from './types';
 
@@ -11,7 +12,18 @@ const sig = (v: number | null | undefined, d = 3) => (v === null || v === undefi
 const pTxt = (p: number | null | undefined) =>
   p === null || p === undefined || !Number.isFinite(p) ? 'p undefined' : p < 0.0001 ? 'p < 0.0001' : `p = ${p.toFixed(p < 0.001 ? 4 : 3)}`;
 
+/**
+ * Methods and Results text, with the plan (if locked), the deviations from it, and what changed
+ * after the results were first viewed, so the text reports the process and not only the end.
+ */
 export function methodsAndResults(p: ExperimentProject, b: AnalysisBundle): { methods: string; results: string } | null {
+  const base = baseMethodsAndResults(p, b);
+  if (!base) return null;
+  const trail = [planSentences(p, b), afterLookSentence(p)].filter(Boolean).join(' ');
+  return trail ? { methods: `${base.methods} ${trail}`, results: base.results } : base;
+}
+
+function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { methods: string; results: string } | null {
   switch (p.mode) {
     case 'group': {
       const r = b.group;

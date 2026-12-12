@@ -1,3 +1,4 @@
+import type { LockedPlan } from './planLock';
 import type { LogEvent } from './stepLog';
 
 export type AnalysisMode ='group' | 'twoway' | 'curve' | 'linear' | 'ddct' | 'doe' | 'spc' | 'power';
@@ -110,6 +111,8 @@ export interface ExperimentProject {
   sourceImageDataUrl?: string;
   /** Append-only step log (see core/stepLog.ts). Missing on projects saved before it existed. */
   log?: LogEvent[];
+  /** Analysis plan locked by the scientist (see core/planLock.ts); fixed once set */
+  plan?: LockedPlan;
   updatedAt: number;
   createdAt: number;
 }
