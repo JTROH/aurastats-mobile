@@ -1,4 +1,6 @@
-export type AnalysisMode = 'group' | 'twoway' | 'curve' | 'linear' | 'ddct' | 'doe' | 'spc' | 'power';
+import type { LogEvent } from './stepLog';
+
+export type AnalysisMode ='group' | 'twoway' | 'curve' | 'linear' | 'ddct' | 'doe' | 'spc' | 'power';
 
 export type GroupTestChoice =
   | 'auto'
@@ -106,6 +108,8 @@ export interface ExperimentProject {
   numberFormat?: 'auto' | 'dot' | 'comma';
   /** Optional base64 thumbnail/reference of scanned image */
   sourceImageDataUrl?: string;
+  /** Append-only step log (see core/stepLog.ts). Missing on projects saved before it existed. */
+  log?: LogEvent[];
   updatedAt: number;
   createdAt: number;
 }

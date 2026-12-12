@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { makeCell, makeColumnId } from '../core/csv';
 import { DEFAULT_POWER_CONFIG } from '../core/power';
+import { ensureLog, makeEvent } from '../core/stepLog';
 import type { AnalysisMode, DataColumn, ExperimentProject } from '../core/types';
 import { DEFAULT_OCR_SETTINGS, type OcrSettings } from '../ocr/types';
 
@@ -29,7 +30,15 @@ function buildColumns(headers: string[], valuesByCol: string[][], minRows = 8): 
   });
 }
 
+/** Example projects, each with a step log that says it came from a preset */
 export function createStarterPresets(): ExperimentProject[] {
+  return starterPresetsRaw().map((p) => ({
+    ...p,
+    log: [makeEvent('created', { source: 'preset', preset: p.id, mode: p.mode }, p.createdAt)],
+  }));
+}
+
+function starterPresetsRaw(): ExperimentProject[] {
   const now = Date.now();
   return [
     {
@@ -215,6 +224,7 @@ export function createBlankProject(mode: AnalysisMode = 'group'): ExperimentProj
     spcConfig: mode === 'spc' ? { lsl: undefined, usl: undefined, target: undefined } : undefined,
     powerConfig: mode === 'power' ? { ...DEFAULT_POWER_CONFIG } : undefined,
     ddctOptions: mode === 'ddct' ? { efficiencyTarget: 100, efficiencyRef: 100 } : undefined,
+    log: [makeEvent('created', { source: 'blank', mode }, now)],
     createdAt: now,
     updatedAt: now,
   };
@@ -260,7 +270,7 @@ export function loadProjects(): ExperimentProject[] {
       writeSeen(starters.map((s) => s.id));
       return starters;
     }
-    return mergeNewPresets(parsed);
+    return mergeNewPresets(parsed.map((p) => ensureLog(p)));
   } catch {
     return createStarterPresets();
   }
@@ -275,7 +285,7 @@ export async function loadProjectsDurable(): Promise<ExperimentProject[] | null>
   try {
     const res = await Filesystem.readFile({ path: NATIVE_FILE, directory: Directory.Data, encoding: Encoding.UTF8 });
     const parsed = JSON.parse(typeof res.data === 'string' ? res.data : await (res.data as Blob).text()) as ExperimentProject[];
-    return Array.isArray(parsed) && parsed.length ? parsed : null;
+    return Array.isArray(parsed) && parsed.length ? parsed.map((p) => ensureLog(p)) : null;
   } catch {
     return null;
   }

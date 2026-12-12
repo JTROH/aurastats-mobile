@@ -26,6 +26,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
 import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
+import { applyPatchWithLog, makeEvent, sha256Hex } from './core/stepLog';
 import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfig } from './core/types';
 import type { OcrSettings } from './ocr/types';
 import {
@@ -118,12 +119,12 @@ export const App: React.FC = () => {
     setTimeout(() => setToast(null), 4000);
   }
 
-  const updateActiveProject = (patch: Partial<ExperimentProject>) => {
+  /** Every edit goes through here so the step log records it (core/stepLog.ts) */
+  const updateActiveProject = (patch: Partial<ExperimentProject>, logOpts?: Parameters<typeof applyPatchWithLog>[3]) => {
     if (!activeProject) return;
+    const at = Date.now();
     setProjects((prev) =>
-      prev.map((p) =>
-        p.id === activeProject.id ? { ...p, ...patch, updatedAt: Date.now() } : p
-      )
+      prev.map((p) => (p.id === activeProject.id ? applyPatchWithLog(p, patch, at, logOpts) : p))
     );
   };
 
@@ -173,10 +174,18 @@ export const App: React.FC = () => {
         return;
       }
       const cols = matrixToColumns(matrix);
-      updateActiveProject({
-        title: file.name.replace(/\.[^.]+$/, ''),
-        columns: cols,
-      });
+      const hash = await sha256Hex(await file.arrayBuffer());
+      updateActiveProject(
+        {
+          title: file.name.replace(/\.[^.]+$/, ''),
+          columns: cols,
+        },
+        {
+          // One event for the whole import, with a fingerprint of the source file
+          replaceDiff: true,
+          extra: [{ kind: 'data_imported', detail: { file: file.name, bytes: file.size, sha256: hash, columns: cols.length, rows: matrix.length } }],
+        }
+      );
       setInterpolatedPoint(null);
       showToast(`Imported ${cols.length} columns from ${file.name}`);
     } catch (err) {
@@ -201,6 +210,7 @@ export const App: React.FC = () => {
       testChoice: 'auto',
       columns: payload.columns,
       sourceImageDataUrl: payload.sourceImageDataUrl,
+      log: [makeEvent('created', { source: 'scan', mode: payload.suggestedMode, columns: payload.columns.length }, now)],
       createdAt: now,
       updatedAt: now,
     };
