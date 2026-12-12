@@ -809,3 +809,74 @@ body,
   white-space: nowrap;
 }
 
+
+/* Analysis plan (components/PlanLockCard.tsx) */
+.plan-badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.plan-badge.ok {
+  color: var(--success);
+}
+.plan-badge.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.plan-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--warn);
+}
+.plan-bad {
+  color: var(--danger);
+}
+.plan-form {
+  display: grid;
+  gap: 10px;
+}
+.plan-form .text-input {
+  width: 100%;
+  margin-top: 4px;
+  font-family: inherit;
+}
+.plan-row {
+  display: flex;
+  gap: 8px;
+}
+.plan-row .text-input {
+  flex: 0 0 110px;
+}
+.plan-row .select-input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 4px;
+}
+.plan-list {
+  list-style: none;
+  margin: 6px 0 10px;
+  padding: 0;
+  font-size: 13px;
+}
+.plan-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.plan-list li span:first-child {
+  color: var(--text-secondary);
+}
+.plan-list li span:last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.plan-dev-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}

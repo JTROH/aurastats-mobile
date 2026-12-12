@@ -287,6 +287,9 @@ export function receiptMarkdown(r: Receipt): string {
     `- App: ${r.app.name} ${r.app.version} (engine ${r.app.engine})`,
     `- Analysis: ${p.mode}, test choice ${p.testChoice}`,
     `- Data SHA-256 (tidy CSV): ${r.dataSha256 ?? 'not available'}`,
+    p.plan
+      ? `- Analysis plan: locked ${new Date(p.plan.lockedAt).toISOString()}, ${p.plan.afterFirstLook ? 'after' : 'before'} the results were viewed (plan SHA-256 ${p.plan.sha256 ?? 'not available'})`
+      : '- Analysis plan: not locked',
     '',
   ];
   if (r.methods) {
