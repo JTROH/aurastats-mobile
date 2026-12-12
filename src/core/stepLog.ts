@@ -124,7 +124,13 @@ function diffColumns(prev: DataColumn[], next: DataColumn[], push: (kind: LogEve
   const nextIds = new Set(next.map((c) => c.id));
 
   const added = next.filter((c) => !prevById.has(c.id)).map((c) => c.header);
-  const removed = prev.filter((c) => !nextIds.has(c.id)).map((c) => c.header);
+  // A removed column takes its data with it: record how much (and, after the first look, which values)
+  const removed = prev
+    .filter((c) => !nextIds.has(c.id))
+    .map((c) => {
+      const values = c.cells.map((x) => x.value).filter((v) => v.trim() !== '');
+      return afterFirstLook ? { header: c.header, nonEmpty: values.length, values } : { header: c.header, nonEmpty: values.length };
+    });
   const renamed = next
     .filter((c) => prevById.has(c.id) && prevById.get(c.id)!.header !== c.header)
     .map((c) => ({ from: prevById.get(c.id)!.header, to: c.header }));
@@ -203,6 +209,18 @@ function mergeCellEvents(last: LogEvent, ev: LogEvent): LogEvent {
   return { ...last, at: ev.at, detail: { edits } };
 }
 
+/** A slider drag or typing in a number field is one change: keep the first "from" and the latest "to" */
+function canMergeSetting(last: LogEvent | undefined, ev: LogEvent): last is LogEvent {
+  return (
+    !!last &&
+    last.kind === 'setting_changed' &&
+    ev.kind === 'setting_changed' &&
+    last.detail.path === ev.detail.path &&
+    last.afterFirstLook === ev.afterFirstLook &&
+    ev.at - last.at <= EDIT_MERGE_MS
+  );
+}
+
 function canMerge(last: LogEvent | undefined, ev: LogEvent): last is LogEvent {
   if (!last || last.kind !== 'cells_edited' || ev.kind !== 'cells_edited') return false;
   if (last.afterFirstLook !== ev.afterFirstLook) return false;
@@ -215,10 +233,14 @@ function compact(log: LogEvent[], max: number): LogEvent[] {
   if (log.length <= max) return log;
   // Folding k events into one summary removes k - 1 events
   const need = log.length - max + 1;
-  const victims: number[] = [];
-  for (let i = 0; i < log.length && victims.length < need; i++) {
-    if (log[i].kind === 'cells_edited' || log[i].kind === 'cells_compacted') victims.push(i);
-  }
+  // Fold edits from before the first look first: edits made after it keep their values longest
+  const foldable = log
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => e.kind === 'cells_edited' || e.kind === 'cells_compacted');
+  const victims = [...foldable.filter(({ e }) => !e.afterFirstLook), ...foldable.filter(({ e }) => e.afterFirstLook)]
+    .slice(0, need)
+    .map(({ i }) => i)
+    .sort((a, b) => a - b);
   if (victims.length < 2) return log; // nothing foldable: keep everything (never drop exclusions/settings)
   const folded = victims.map((i) => log[i]);
   const count = folded.reduce((s, e) => s + (e.kind === 'cells_compacted' ? Number(e.detail.events) || 0 : 1), 0);
@@ -242,7 +264,10 @@ export function appendEvents(log: LogEvent[], events: LogEvent[], max: number = 
   const out = [...log];
   events.forEach((ev) => {
     const last = out[out.length - 1];
-    if (canMerge(last, ev)) {
+    if (canMergeSetting(last, ev)) {
+      if (same(last.detail.from, ev.detail.to)) out.pop(); // moved back to where it started
+      else out[out.length - 1] = { ...last, at: ev.at, detail: { ...last.detail, to: ev.detail.to } };
+    } else if (canMerge(last, ev)) {
       const merged = mergeCellEvents(last, ev);
       const empty = ev.afterFirstLook ? !(merged.detail.edits as CellEdit[]).length : !(merged.detail.cells as string[]).length;
       if (empty) out.pop();

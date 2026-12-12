@@ -110,9 +110,15 @@ describe('step log: diffToEvents', () => {
     const ev = diffToEvents(p, next, ctx);
     expect(ev.find((e) => e.kind === 'columns_changed')?.detail).toEqual({
       added: ['New'],
-      removed: ['Trt'],
+      removed: [{ header: 'Trt', nonEmpty: 3 }],
       renamed: [{ from: 'Ctrl', to: 'Vehicle' }],
     });
+  });
+
+  it('after the first look, a removed column records the values it took with it', () => {
+    const p = project();
+    const ev = diffToEvents(p, { ...p, columns: [p.columns[0]] }, { at: 1, afterFirstLook: true });
+    expect(ev[0].detail).toEqual({ removed: [{ header: 'Trt', nonEmpty: 3, values: ['4', '5', '6'] }] });
   });
 });
 
@@ -171,6 +177,46 @@ describe('step log: appendEvents', () => {
     const summary = log.find((e) => e.kind === 'cells_compacted');
     const remaining = log.filter((e) => e.kind === 'cells_edited').length;
     expect(Number(summary?.detail.events) + remaining).toBe(20);
+  });
+
+  const setting = (at: number, path: string, from: unknown, to: unknown) => makeEvent('setting_changed', { path, from, to }, at, true);
+
+  it('a slider drag on one setting becomes one event keeping the first "from"', () => {
+    let log: LogEvent[] = [];
+    [0.5, 0.55, 0.6, 0.65].forEach((v, i) => {
+      log = appendEvents(log, [setting(i * 50, 'powerConfig.effectSize', i === 0 ? 0.45 : [0.5, 0.55, 0.6][i - 1], v)]);
+    });
+    expect(log).toHaveLength(1);
+    expect(log[0].detail).toEqual({ path: 'powerConfig.effectSize', from: 0.45, to: 0.65 });
+  });
+
+  it('a setting moved back to where it started is not a change', () => {
+    let log: LogEvent[] = [];
+    log = appendEvents(log, [setting(0, 'spcConfig.lsl', 9.95, 9.9)]);
+    log = appendEvents(log, [setting(100, 'spcConfig.lsl', 9.9, 9.95)]);
+    expect(log).toEqual([]);
+  });
+
+  it('different settings, or the same one more than 5 s apart, stay separate', () => {
+    let log: LogEvent[] = [];
+    log = appendEvents(log, [setting(0, 'groupOptions.alpha', 0.05, 0.01)]);
+    log = appendEvents(log, [setting(100, 'groupOptions.transform', 'none', 'log10')]);
+    log = appendEvents(log, [setting(10_000, 'groupOptions.transform', 'log10', 'none')]);
+    expect(log).toHaveLength(3);
+  });
+
+  it('the cap folds edits from before the first look before edits made after it', () => {
+    let log: LogEvent[] = [
+      edit(0, true, 1, '60', '6'), // after the first look: should survive
+      makeEvent('excluded', { reason: 'x' }, 1, false),
+      edit(2, false, 2, '', '1'),
+      makeEvent('excluded', { reason: 'y' }, 3, false),
+      edit(4, false, 3, '', '1'),
+    ];
+    log = appendEvents(log, [makeEvent('excluded', { reason: 'z' }, 5, false)], 5);
+    expect(log.length).toBeLessThanOrEqual(5);
+    expect(log[0].detail.edits).toEqual([{ col: 'A', colId: 'A', row: 1, from: '60', to: '6' }]);
+    expect(log.some((e) => e.kind === 'cells_compacted')).toBe(true);
   });
 
   it('the cap keeps everything when there is nothing to fold', () => {

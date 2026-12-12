@@ -1,6 +1,6 @@
 # Step log: plan
 
-Status: draft, 2026-12-11. Nothing is built yet.
+Status: Phase 1 is done (PR #1). Phases 2–5 are not built yet.
 
 ## Goal
 
