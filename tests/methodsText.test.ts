@@ -32,8 +32,14 @@ describe('Methods text for every mode (snapshots)', () => {
 describe('Standard Curve', () => {
   it('a straight line reports the slope with its CI and the recovery range', () => {
     const t = text(parityCases().find((c) => c.name === 'lin_linear')!.p)!;
-    expect(t.methods).toContain('A straight-line standard curve was fitted to 14 standards by ordinary least squares.');
+    expect(t.methods).toContain('A straight-line standard curve was fitted to 14 points (7 standard levels) by ordinary least squares.');
     expect(t.results).toMatch(/^Slope \S+ \(95% CI \S+ to \S+\), intercept \S+, R² = \S+, n = 14\. Recovery of the standards ranged from \S+% to \S+%\.$/);
+  });
+
+  it('one reading per standard: the points are the standards', () => {
+    const p = preset('preset_bca_linear');
+    const t = text({ ...p, columns: p.columns.slice(0, 2) })!;
+    expect(t.methods).toContain('fitted to 7 standards by');
   });
 
   it('a fit that fails gives no text', () => {
@@ -53,7 +59,25 @@ describe('Factorial screen', () => {
     const t = text(keepRows(preset('preset_doe_transfection'), 8))!;
     expect(t.methods).toContain("Lenth's pseudo standard error");
     expect(t.methods).not.toContain('Center points');
+    expect(t.results).not.toContain('R²');
     expect(t).toMatchSnapshot();
+  });
+
+  it('short factor names are used as their own labels, as in the effect names', () => {
+    const p = preset('preset_doe_transfection');
+    const cols = p.columns.map((c, i) => (i === 0 ? { ...c, header: 'pH' } : c));
+    const t = text({ ...p, columns: cols })!;
+    expect(t.methods).toContain('(pH, 1 to 3; B = Reagent ratio, 2 to 4; C = Cell density (M/mL), 0.5 to 1)');
+    expect(t.results).toMatch(/Active effects: pH /);
+    expect(t.results).toContain('pH×B');
+  });
+
+  it('one center point with a full model: curvature is estimated but not tested', () => {
+    const t = text(keepRows(preset('preset_doe_transfection'), 9))!;
+    expect(t.methods).toContain('Center points gave a curvature estimate, but no degrees of freedom were left to test it.');
+    expect(t.methods).not.toContain('used to test for curvature');
+    expect(t.results).toMatch(/Curvature estimate: \S+ \(not tested\)\./);
+    expect(t.results).not.toContain('undefined');
   });
 });
 
@@ -80,6 +104,22 @@ describe('SPC', () => {
     const cols = p.columns.map((c, i) => (i === 2 ? { ...c, cells: c.cells.map((x, r) => (r < 5 ? { ...x, value: '' } : x)) } : c));
     const t = text({ ...p, columns: cols })!;
     expect(t.methods).toContain('were plotted on X-bar and S charts; the within sigma was the pooled within-subgroup SD, corrected with c4.');
+    expect(t.results).toMatch(/control limits vary with subgroup size \(lower \S+ to \S+, upper \S+ to \S+\)\./);
+  });
+
+  it('a signal on the spread chart is named', () => {
+    const p = preset('preset_spc_shaft');
+    const vals = ['10.00', '10.01', '9.99', '10.00', '10.01', '9.99', '10.00', '10.30', '10.00', '10.01', '9.99', '10.00', '10.01', '9.99', '10.00'];
+    const t = text({ ...p, spcConfig: {}, columns: [{ ...p.columns[0], cells: vals.map((value) => ({ value })) }] })!;
+    expect(t.methods).toContain('A point outside the moving-range chart limits was also a signal.');
+    expect(t.results).toMatch(/moving-range chart: [1-9]/);
+  });
+
+  it('with one spec limit, only Cpk and Ppk are named', () => {
+    const p = preset('preset_spc_shaft');
+    const t = text({ ...p, spcConfig: { usl: 10.05 } })!;
+    expect(t.methods).toContain('Capability against USL = 10.05 was computed as Cpk (within sigma) and Ppk (overall sigma)');
+    expect(t.methods).not.toContain('Cp and');
   });
 });
 
@@ -88,7 +128,18 @@ describe('Sample size', () => {
     const t = text(preset('preset_power_planner'))!;
     expect(t.methods).toBe(runAnalysis(preset('preset_power_planner')).power!.justificationText);
     expect(t.results).toContain('n = 26 per group (total N = 52)');
-    expect(t.results).toContain('the enrollment target is 29 per group');
+    expect(t.results).toContain('the enrollment target is n = 29 per group (total N = 58)');
+  });
+
+  it('paired and correlation designs count pairs or observations, not groups', () => {
+    const p = preset('preset_power_planner');
+    const paired = text({ ...p, powerConfig: { ...p.powerConfig!, design: 'paired_t', effectSize: 0.5 } })!;
+    expect(paired.results).toMatch(/: N = \d+ total pairs gives /);
+    expect(paired.results).toMatch(/enrollment target is N = \d+ total pairs\.$/);
+    expect(paired.results).not.toContain('per group');
+    const corr = text({ ...p, powerConfig: { ...p.powerConfig!, design: 'correlation', effectSize: 0.3 } })!;
+    expect(corr.results).toMatch(/: N = \d+ total observations gives /);
+    expect(corr.results).not.toContain('per group');
   });
 
   it('with no dropout, there is no enrollment target', () => {

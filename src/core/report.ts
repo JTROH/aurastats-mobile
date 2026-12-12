@@ -4,6 +4,7 @@
  * and effect sizes with CIs, which reviewers most often find missing.
  */
 
+import { factorLabels } from './doe';
 import { afterLookSentence, planSentences } from './planLock';
 import type { AnalysisBundle } from './pipeline';
 import { DEFAULT_GROUP_OPTIONS, type ExperimentProject } from './types';
@@ -94,7 +95,10 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
       const quad = r.model === 'quadratic';
       const w = r.weighting && r.weighting !== 'none' ? `weighted least squares (${r.weighting} weighting)` : 'ordinary least squares';
       const rec = (r.recovery ?? []).filter((x) => x.recoveryPct !== null && Number.isFinite(x.recoveryPct));
-      const methods = `A ${quad ? 'quadratic' : 'straight-line'} standard curve was fitted to ${r.n} standards by ${w}. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards.${rec.length ? ' Each standard was also back-calculated to check its recovery.' : ''}`;
+      // Replicate readings of one standard are several points but one standard level
+      const levels = new Set((b.xy?.xs ?? []).filter((x, i) => Number.isFinite(x) && Number.isFinite(b.xy!.ys[i]))).size;
+      const what = levels > 0 && levels < r.n ? `${r.n} points (${levels} standard levels)` : `${r.n} standards`;
+      const methods = `A ${quad ? 'quadratic' : 'straight-line'} standard curve was fitted to ${what} by ${w}. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards.${rec.length ? ' Each standard was also back-calculated to check its recovery.' : ''}`;
       const fit = quad
         ? `Quadratic term ${sig(r.quadCoef)}, linear term ${sig(r.slope)}, intercept ${sig(r.intercept)}`
         : `Slope ${sig(r.slope)} (95% CI ${sig(r.slopeCI95[0])} to ${sig(r.slopeCI95[1])}), intercept ${sig(r.intercept)}`;
@@ -110,13 +114,19 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
         r.method === 'residual'
           ? ` Effects were tested with t-tests on ${r.dfResidual} residual degrees of freedom (α = 0.05).`
           : ` There were no residual degrees of freedom, so effects were judged with Lenth's pseudo standard error (PSE = ${sig(r.pse)}); an effect larger than the margin of error (ME = ${sig(r.me)}) was called active, and the simultaneous margin of error is ${sig(r.sme)}.`;
-      const methods = `A two-level factorial screen in ${k} factor${k === 1 ? '' : 's'} (${r.factors.map((f, i) => `${String.fromCharCode(65 + i)} = ${f.name}, ${f.low} to ${f.high}`).join('; ')}) was analysed by least squares on coded −1/+1 levels; an effect is the change in response from the low to the high level.${sigTest}${r.curvature ? ' Center points were used to test for curvature.' : ''}${r.aliases.length ? ` Aliased terms: ${r.aliases.join('; ')}.` : ''}`;
+      const labels = factorLabels(r.factors.map((f) => f.name));
+      const legend = r.factors.map((f, i) => `${labels[i] === f.name ? f.name : `${labels[i]} = ${f.name}`}, ${f.low} to ${f.high}`).join('; ');
+      const curvTested = !!r.curvature && r.curvature.p !== null;
+      const curvM = !r.curvature ? '' : curvTested ? ' Center points were used to test for curvature.' : ' Center points gave a curvature estimate, but no degrees of freedom were left to test it.';
+      const methods = `A two-level factorial screen in ${k} factor${k === 1 ? '' : 's'} (${legend}) was analysed by least squares on coded −1/+1 levels; an effect is the change in response from the low to the high level.${sigTest}${curvM}${r.aliases.length ? ` Aliased terms: ${r.aliases.join('; ')}.` : ''}`;
       const active = r.effects.filter((e) => e.significant);
       const eff = active.length
         ? `Active effects: ${active.map((e) => `${e.term} ${sig(e.effect)}${e.p !== null ? ` (${pTxt(e.p)})` : ''}`).join('; ')}.`
         : 'No effect was active.';
-      const curv = r.curvature ? ` Curvature: ${sig(r.curvature.estimate)}, ${pTxt(r.curvature.p)}.` : '';
-      return { methods, results: `${eff}${curv} R² = ${sig(r.r2, 4)}.` };
+      const curv = !r.curvature ? '' : curvTested ? ` Curvature: ${sig(r.curvature.estimate)}, ${pTxt(r.curvature.p)}.` : ` Curvature estimate: ${sig(r.curvature.estimate)} (not tested).`;
+      // With no residual df the model fits every run exactly, so R² = 1 says nothing
+      const r2 = r.dfResidual > 0 ? ` R² = ${sig(r.r2, 4)}.` : '';
+      return { methods, results: `${eff}${curv}${r2}` };
     }
     case 'spc': {
       const r = b.spc;
@@ -129,29 +139,44 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
             : `${r.numSubgroups} subgroups (${r.totalPoints} values) were plotted on X-bar and S charts; the within sigma was the pooled within-subgroup SD, corrected with c4.`;
       const cap = r.capability;
       const specs = [cap.lsl !== null ? `LSL = ${cap.lsl}` : '', cap.usl !== null ? `USL = ${cap.usl}` : ''].filter(Boolean).join(', ');
-      const capM = specs
-        ? ` Capability against ${specs} was computed as Cp and Cpk (within sigma) and Pp and Ppk (overall sigma), with approximate 95% CIs (Bissell); normality was checked with the ${r.normality.method} test.`
+      const both = cap.lsl !== null && cap.usl !== null;
+      const hasCap = !!specs && cap.cpk !== null;
+      const capM = hasCap
+        ? ` Capability against ${specs} was computed as ${both ? 'Cp and Cpk' : 'Cpk'} (within sigma) and ${both ? 'Pp and Ppk' : 'Ppk'} (overall sigma), with approximate 95% CIs (Bissell); normality was checked with the ${r.normality.method} test.`
         : '';
-      const methods = `${chart} Control limits are at ±3 sigma. Each point was checked with four run rules: one point beyond 3σ, 9 points in a row on one side of the center line, 6 points in a row rising or falling, and 2 of 3 points beyond 2σ on the same side.${capM}`;
-      const rules = r.ruleBreakdown.map((x) => `${x.rule}: ${x.count}`).join('; ');
+      const spread = r.chartType === 'I-MR' ? 'moving-range' : r.chartType === 'Xbar-R' ? 'R' : 'S';
+      const methods = `${chart} Control limits are at ±3 sigma. Each point was checked with four run rules: one point beyond 3σ, 9 points in a row on one side of the center line, 6 points in a row rising or falling, and 2 of 3 points beyond 2σ on the same side. A point outside the ${spread} chart limits was also a signal.${capM}`;
+      const spreadSignals = r.points.filter((pt) => pt.rangeViolation).length;
+      const rules = [...r.ruleBreakdown.map((x) => `${x.rule}: ${x.count}`), ...(spreadSignals ? [`${spread} chart: ${spreadSignals}`] : [])].join('; ');
       // Enough decimals to tell the limits apart (they can be close to each other and far from 0)
-      const width = Math.abs(r.ucl - r.lcl);
+      // With unequal subgroup sizes, each point has its own limits
+      const ucls = r.points.map((pt) => pt.ucl).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const lcls = r.points.map((pt) => pt.lcl).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const varies = ucls.length > 0 && Math.max(...ucls) - Math.min(...ucls) > 1e-12 * Math.max(1, Math.abs(r.centerLine));
+      const width = varies ? Math.min(...ucls.map((u, i) => u - (lcls[i] ?? r.lcl))) : Math.abs(r.ucl - r.lcl);
       const dec = width > 0 && Number.isFinite(width) ? Math.min(10, Math.max(0, Math.ceil(-Math.log10(width)) + 2)) : 3;
       const fx = (v: number) => (Number.isFinite(v) ? v.toFixed(dec) : 'NA');
-      const ctl = `Center line ${fx(r.centerLine)}, control limits ${fx(r.lcl)} to ${fx(r.ucl)}. ${
+      const limits = varies
+        ? `control limits vary with subgroup size (lower ${fx(Math.min(...lcls))} to ${fx(Math.max(...lcls))}, upper ${fx(Math.min(...ucls))} to ${fx(Math.max(...ucls))})`
+        : `control limits ${fx(r.lcl)} to ${fx(r.ucl)}`;
+      const ctl = `Center line ${fx(r.centerLine)}, ${limits}. ${
         r.outOfControlCount === 0 ? 'No point gave an out-of-control signal.' : `${r.outOfControlCount} of ${r.points.length} points gave an out-of-control signal${rules ? ` (${rules})` : ''}.`
       }`;
       const ci = (c: [number, number] | null | undefined) => (c ? ` (95% CI ${sig(c[0])} to ${sig(c[1])})` : '');
-      const capR = specs && cap.cpk !== null ? ` Cpk = ${sig(cap.cpk)}${ci(cap.cpkCI95)}, Ppk = ${sig(cap.ppk)}${ci(cap.ppkCI95)}. ${cap.verdict}${/[.!?]$/.test(cap.verdict) ? '' : '.'}` : '';
+      const capR = hasCap ? ` Cpk = ${sig(cap.cpk)}${ci(cap.cpkCI95)}, Ppk = ${sig(cap.ppk)}${ci(cap.ppkCI95)}. ${cap.verdict}${/[.!?]$/.test(cap.verdict) ? '' : '.'}` : '';
       return { methods, results: `${ctl}${capR}`.trim() };
     }
     case 'power': {
       const r = b.power;
       if (!r?.success) return null;
-      const enrol = r.adjustedNPerGroup > r.requiredNPerGroup ? `; with the expected dropout, the enrollment target is ${r.adjustedNPerGroup} per group (total N = ${r.adjustedTotalN})` : '';
+      // Paired and correlation designs have one set of pairs or observations, not groups (as in power.ts)
+      const groups = r.requiredTotalN > r.requiredNPerGroup;
+      const unit = r.design === 'paired_t' ? 'pairs' : 'observations';
+      const size = (perGroup: number, total: number) => (groups ? `n = ${perGroup} per group (total N = ${total})` : `N = ${total} total ${unit}`);
+      const enrol = r.adjustedNPerGroup > r.requiredNPerGroup ? `; with the expected dropout, the enrollment target is ${size(r.adjustedNPerGroup, r.adjustedTotalN)}` : '';
       return {
         methods: r.justificationText,
-        results: `${r.designLabel}: n = ${r.requiredNPerGroup} per group (total N = ${r.requiredTotalN}) gives ${(r.achievedPower * 100).toFixed(1)}% power${enrol}.`,
+        results: `${r.designLabel}: ${size(r.requiredNPerGroup, r.requiredTotalN)} gives ${(r.achievedPower * 100).toFixed(1)}% power${enrol}.`,
       };
     }
     default:
