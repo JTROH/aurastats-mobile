@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeCell } from '../src/core/csv';
 import { runAnalysis } from '../src/core/pipeline';
 import { makeEvent } from '../src/core/stepLog';
-import { describeEvent, firstLookDetail, hasValidResult } from '../src/core/stepLogView';
+import { canStartFirstLook, describeEvent, firstLookDelay, firstLookDetail, FIRST_LOOK_MS, FIRST_LOOK_WIDE_MS, hasValidResult } from '../src/core/stepLogView';
 import type { ExperimentProject } from '../src/core/types';
 
 const col = (header: string, vals: string[]) => ({ id: header, header, cells: vals.map((v) => makeCell(v)) });
@@ -37,7 +37,43 @@ describe('first look: what counts as a result on screen', () => {
   });
 });
 
+describe('first look: when the timer may run', () => {
+  const ready = { resultValid: true, resultsVisible: true, gridFocused: false, modalOpen: false, pageHidden: false, alreadyLooked: false };
+
+  it('runs when a valid result is visible and nothing blocks it', () => {
+    expect(canStartFirstLook(ready)).toBe(true);
+  });
+
+  it('waits while the user types in the data grid (wide screens show results next to it)', () => {
+    expect(canStartFirstLook({ ...ready, gridFocused: true })).toBe(false);
+  });
+
+  it('waits while a modal covers the results or the app is in the background', () => {
+    expect(canStartFirstLook({ ...ready, modalOpen: true })).toBe(false);
+    expect(canStartFirstLook({ ...ready, pageHidden: true })).toBe(false);
+  });
+
+  it('does not run without a visible valid result, or twice', () => {
+    expect(canStartFirstLook({ ...ready, resultValid: false })).toBe(false);
+    expect(canStartFirstLook({ ...ready, resultsVisible: false })).toBe(false);
+    expect(canStartFirstLook({ ...ready, alreadyLooked: true })).toBe(false);
+  });
+
+  it('wide screens need a longer dwell than phones', () => {
+    expect(firstLookDelay(false)).toBe(FIRST_LOOK_MS);
+    expect(firstLookDelay(true)).toBe(FIRST_LOOK_WIDE_MS);
+    expect(FIRST_LOOK_WIDE_MS).toBeGreaterThan(FIRST_LOOK_MS);
+  });
+});
+
 describe('step log text', () => {
+  it('names tests the same way as the test menu', () => {
+    const t = describeEvent(makeEvent('test_changed', { from: 'auto', to: 'welch_anova' }, 0)).title;
+    expect(t).not.toContain('welch_anova');
+    expect(t).toMatch(/^Test: .+ → .*Welch/);
+    expect(describeEvent(makeEvent('test_changed', { from: 'auto', to: 'no_such_test' }, 0)).title).toContain('no_such_test');
+  });
+
   it('describes an exclusion with its reason', () => {
     const t = describeEvent(makeEvent('excluded', { col: 'Trt', row: 3, value: '60', reason: 'Bubble in well' }, 0));
     expect(t).toEqual({ title: 'Excluded Trt, row 3 (value 60)', lines: ['Reason: Bubble in well'] });

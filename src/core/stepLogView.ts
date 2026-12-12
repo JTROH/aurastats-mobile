@@ -3,12 +3,42 @@
  * Pure functions: the timeline card and the tests use the same wording.
  */
 
+import { testLabel } from './hypothesis';
 import type { AnalysisBundle } from './pipeline';
 import type { CellEdit, LogEvent } from './stepLog';
-import type { AnalysisMode } from './types';
+import type { AnalysisMode, GroupTestChoice } from './types';
 
 /** Results must stay on screen this long, with no change to the project, to count as a look */
 export const FIRST_LOOK_MS = 2000;
+/**
+ * Wide screens (tablet, desktop) show the results column next to the data grid, so a short
+ * pause in typing must not count. They need a longer dwell, and focus must be out of the grid.
+ */
+export const FIRST_LOOK_WIDE_MS = 5000;
+
+export interface FirstLookState {
+  /** A valid result for the active project (hasValidResult) */
+  resultValid: boolean;
+  /** The results panel is in the viewport */
+  resultsVisible: boolean;
+  /** Keyboard focus is inside the data grid (the user is entering data) */
+  gridFocused: boolean;
+  /** A modal (scan, projects, settings) covers the screen */
+  modalOpen: boolean;
+  /** The page or app is in the background */
+  pageHidden: boolean;
+  /** The project already has a first_look event */
+  alreadyLooked: boolean;
+}
+
+/** Whether the first-look timer may run now */
+export function canStartFirstLook(s: FirstLookState): boolean {
+  return s.resultValid && s.resultsVisible && !s.gridFocused && !s.modalOpen && !s.pageHidden && !s.alreadyLooked;
+}
+
+export function firstLookDelay(wideScreen: boolean): number {
+  return wideScreen ? FIRST_LOOK_WIDE_MS : FIRST_LOOK_MS;
+}
 
 const MODE_LABELS: Record<AnalysisMode, string> = {
   group: 'Compare Groups',
@@ -80,6 +110,14 @@ const show = (v: unknown) => (v === null || v === undefined || v === '' ? '(none
 const pTxt = (p: number) => (p < 0.0001 ? 'p < 0.0001' : `p = ${p.toFixed(p < 0.001 ? 4 : 3)}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const MAX_EDIT_LINES = 5;
+/** Readable test name, the same wording as the test menu */
+const testName = (v: unknown) => {
+  try {
+    return testLabel(v as GroupTestChoice) ?? show(v);
+  } catch {
+    return show(v);
+  }
+};
 
 export interface EventText {
   title: string;
@@ -131,7 +169,7 @@ export function describeEvent(e: LogEvent): EventText {
       return { title: `${SETTING_LABELS[path] ?? path}: ${show(d.from)} → ${show(d.to)}`, lines: [] };
     }
     case 'test_changed':
-      return { title: `Test: ${show(d.from)} → ${show(d.to)}`, lines: [] };
+      return { title: `Test: ${testName(d.from)} → ${testName(d.to)}`, lines: [] };
     case 'mode_changed':
       return {
         title: `Analysis: ${MODE_LABELS[d.from as AnalysisMode] ?? show(d.from)} → ${MODE_LABELS[d.to as AnalysisMode] ?? show(d.to)}`,

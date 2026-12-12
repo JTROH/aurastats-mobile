@@ -4,7 +4,7 @@ import { describeEvent } from '../core/stepLogView';
 import type { ExperimentProject } from '../core/types';
 
 const when = (at: number) =>
-  new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  new Date(at).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /**
  * Timeline of the project's step log, oldest first. The first look at results is a divider;
@@ -25,14 +25,20 @@ export const StepLogCard: React.FC<{ project: ExperimentProject }> = ({ project 
             {after > 0 ? ` · ${after} after first look` : ''}
           </span>
         </div>
-        <button className="btn btn-sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button
+          className="btn btn-sm"
+          aria-expanded={open}
+          aria-controls={`step-log-${project.id}`}
+          aria-label={open ? 'Hide step log' : 'Show step log'}
+          onClick={() => setOpen((o) => !o)}
+        >
           {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           {open ? 'Hide' : 'Show'}
         </button>
       </div>
 
       {open && (
-        <ol className="step-log-list">
+        <ol className="step-log-list" id={`step-log-${project.id}`}>
           {log.map((e) => {
             const t = describeEvent(e);
             if (e.kind === 'first_look') {
