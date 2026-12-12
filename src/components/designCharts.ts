@@ -91,7 +91,7 @@ export function buildTwoWaySvg(r: TwoWayResult | null, t: SvgTheme): string {
       if (Number.isFinite(c.sd) && c.sd > 0) {
         parts.push(`<line x1="${x}" y1="${yScale(c.mean + c.sd)}" x2="${x}" y2="${yScale(c.mean - c.sd)}" stroke="${color}" stroke-width="1.5"/>`);
       }
-      parts.push(`<circle cx="${x}" cy="${yScale(c.mean)}" r="4.6" fill="${color}" stroke="${t.publicationWhite ? '#fff' : '#0b1120'}" stroke-width="1.3"/>`);
+      parts.push(`<circle cx="${x}" cy="${yScale(c.mean)}" r="4.6" fill="${color}" stroke="${t.publicationWhite ? '#fff' : '#262a3e'}" stroke-width="1.3"/>`);
     });
     const ly = pad.top + 14 + i * 18;
     parts.push(`<line x1="${t.W - pad.right + 14}" y1="${ly - 4}" x2="${t.W - pad.right + 32}" y2="${ly - 4}" stroke="${color}" stroke-width="2.4"/>`);

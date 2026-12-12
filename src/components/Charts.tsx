@@ -85,10 +85,10 @@ export function buildChartSvgString(params: {
   const plotH = H - pad.top - pad.bottom;
 
   const bg = publicationWhite ? '#ffffff' : 'transparent';
-  const axisCol = publicationWhite ? '#111827' : '#94a3b8';
-  const gridCol = publicationWhite ? '#e2e8f0' : '#1e293b';
-  const textCol = publicationWhite ? '#0f172a' : '#e2e8f0';
-  const subTextCol = publicationWhite ? '#475569' : '#94a3b8';
+  const axisCol = publicationWhite ? '#111827' : '#b8b2c2';
+  const gridCol = publicationWhite ? '#e2e8f0' : '#42465b';
+  const textCol = publicationWhite ? '#0f172a' : '#f4efe9';
+  const subTextCol = publicationWhite ? '#475569' : '#b8b2c2';
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -230,7 +230,7 @@ export function buildChartSvgString(params: {
         parts.push(`<circle cx="${cx}" cy="${cy}" r="7.5" fill="#ef4444" fill-opacity="0.22"/>`);
       }
       parts.push(
-        `<circle cx="${cx}" cy="${cy}" r="${ooc ? 4.8 : 3.8}" fill="${ooc ? '#ef4444' : '#0284c7'}" stroke="${publicationWhite ? '#ffffff' : '#0b1120'}" stroke-width="1.4"/>`
+        `<circle cx="${cx}" cy="${cy}" r="${ooc ? 4.8 : 3.8}" fill="${ooc ? '#ef4444' : '#0284c7'}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.4"/>`
       );
     });
 
@@ -267,7 +267,7 @@ export function buildChartSvgString(params: {
       if (p.rangeVal !== null) {
         const cy = yLower(p.rangeVal);
         parts.push(
-          `<circle cx="${cx}" cy="${cy}" r="${p.rangeViolation ? 4.8 : 3.5}" fill="${p.rangeViolation ? '#ef4444' : '#0d9488'}" stroke="${publicationWhite ? '#ffffff' : '#0b1120'}" stroke-width="1.3"/>`
+          `<circle cx="${cx}" cy="${cy}" r="${p.rangeViolation ? 4.8 : 3.5}" fill="${p.rangeViolation ? '#ef4444' : '#0d9488'}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.3"/>`
         );
       }
       // Subgroup X labels (thin out if > 16 points)
@@ -344,7 +344,7 @@ export function buildChartSvgString(params: {
     const achY = yScale(powerResult.achievedPower);
     parts.push(`<line x1="${pad.left}" y1="${tgtY}" x2="${W - pad.right}" y2="${tgtY}" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="6 4"/>`);
     parts.push(`<line x1="${reqX}" y1="${achY}" x2="${reqX}" y2="${H - pad.bottom}" stroke="#22c55e" stroke-width="1.6" stroke-dasharray="5 4"/>`);
-    parts.push(`<circle cx="${reqX}" cy="${achY}" r="6" fill="#22c55e" stroke="${publicationWhite ? '#ffffff' : '#0b1120'}" stroke-width="2"/>`);
+    parts.push(`<circle cx="${reqX}" cy="${achY}" r="6" fill="#22c55e" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="2"/>`);
 
     // Callout label positioned cleanly clear of the rising power curve
     const placeLeft = reqX > pad.left + plotW * 0.45;
@@ -439,7 +439,7 @@ export function buildChartSvgString(params: {
         const py = yScale(v);
         if (py < highestPtY) highestPtY = py;
         parts.push(
-          `<circle cx="${cx + offset}" cy="${py}" r="4.3" fill="${color}" stroke="${publicationWhite ? '#ffffff' : '#0b1120'}" stroke-width="1.4"/>`
+          `<circle cx="${cx + offset}" cy="${py}" r="4.3" fill="${color}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.4"/>`
         );
       });
       groupTopY.push(highestPtY);
@@ -598,7 +598,7 @@ export function buildChartSvgString(params: {
       parts.push(`<line x1="${px - 5}" y1="${yScale(m + sd)}" x2="${px + 5}" y2="${yScale(m + sd)}" stroke="${textCol}" stroke-width="1.5"/>`);
       parts.push(`<line x1="${px - 5}" y1="${yScale(m - sd)}" x2="${px + 5}" y2="${yScale(m - sd)}" stroke="${textCol}" stroke-width="1.5"/>`);
     }
-    parts.push(`<circle cx="${px}" cy="${py}" r="4.8" fill="#7c3aed" stroke="${publicationWhite ? '#ffffff' : '#0b1120'}" stroke-width="1.5"/>`);
+    parts.push(`<circle cx="${px}" cy="${py}" r="4.8" fill="#7c3aed" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.5"/>`);
   });
 
   // Interpolated unknown sample crosshair
