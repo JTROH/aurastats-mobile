@@ -180,6 +180,11 @@ export function describeEvent(e: LogEvent): EventText {
       if (d.test) lines.push(`${String(d.test)}${typeof d.p === 'number' && Number.isFinite(d.p) ? `, ${pTxt(d.p)}` : ''}`);
       return { title: 'First look at results', lines };
     }
+    case 'exported':
+      return {
+        title: `Exported ${d.what === 'receipt' ? 'analysis receipt' : show(d.what)}`,
+        lines: d.dataSha256 ? [`Data SHA-256 ${String(d.dataSha256).slice(0, 16)}…`] : [],
+      };
     default:
       return { title: String(e.kind), lines: [] };
   }

@@ -787,3 +787,19 @@ body,
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* Receipt verify table (components/ReceiptPanel.tsx) */
+.receipt-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: var(--font-mono);
+}
+.receipt-table th,
+.receipt-table td {
+  text-align: left;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}

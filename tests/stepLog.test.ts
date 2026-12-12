@@ -272,3 +272,16 @@ describe('step log: project helpers', () => {
     expect(h).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 });
+
+describe('applyPatchWithLog: log-only update', () => {
+  it('an empty patch adds the extra event and keeps updatedAt', () => {
+    const p = project({ updatedAt: 1000 });
+    const next = applyPatchWithLog(p, {}, 5000, { extra: [{ kind: 'exported', detail: { what: 'receipt' } }] });
+    expect(next.updatedAt).toBe(1000);
+    expect(kinds(next.log)).toEqual(['created', 'exported']);
+  });
+
+  it('a real patch still sets updatedAt', () => {
+    expect(applyPatchWithLog(project({ updatedAt: 1000 }), { title: 'U' }, 5000).updatedAt).toBe(5000);
+  });
+});
