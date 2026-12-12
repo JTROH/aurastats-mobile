@@ -564,7 +564,8 @@ export const App: React.FC = () => {
               />
             </div>
 
-            <MethodsCard project={activeProject} bundle={bundle} />
+            {/* The sample-size planner has its own protocol text card; the same text goes into the receipt */}
+            {activeProject.mode !== 'power' && <MethodsCard project={activeProject} bundle={bundle} />}
 
             <StepLogCard project={activeProject} />
           </section>

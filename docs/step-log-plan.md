@@ -1,6 +1,6 @@
 # Step log: plan
 
-Status: Phase 1 is done (PR #1). Phase 2 is done (PR #2). Phase 3 is done (PR #3). Phase 4 is built (plan lock, deviations, Methods sentences). Phase 5 is not built yet.
+Status: Phase 1 is done (PR #1). Phase 2 is done (PR #2). Phase 3 is done (PR #3). Phase 4 is done (PR #6). Phase 5 is built (Methods text for Standard Curve, Factorial, SPC and Sample Size; snapshot tests in `tests/methodsText.test.ts`). All five phases are built.
 
 Plan lock, as built (`src/core/planLock.ts`, `src/components/PlanLockCard.tsx`): the plan holds the settings of the current mode, the test, the decimal format, and three optional written parts (primary comparison, planned n, exclusion rule). The planned n can come from a sample-size project. The plan cannot be changed or unlocked; to start again, duplicate or delete the project. Typing data after the lock is not a deviation (data entry is expected). A deviation is a changed setting, an exclusion or restore after the lock, a data import, a removed column with data, or an n that is not the planned n. The sample-size planner cannot be locked.
 

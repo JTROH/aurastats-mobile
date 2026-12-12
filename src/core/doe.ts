@@ -43,6 +43,11 @@ export interface DoeResult {
   guardrails: GuardrailItem[];
 }
 
+/** The label of each factor in effect names: a short name (3 characters or fewer) as is, else A, B, C… */
+export function factorLabels(names: string[]): string[] {
+  return names.map((n, i) => (n.length <= 3 ? n : String.fromCharCode(65 + i)));
+}
+
 export function lenthPSE(effects: number[]): { pse: number; me: number; sme: number; df: number } {
   const abs = effects.map((e) => Math.abs(e));
   const s0 = 1.5 * median(abs);
@@ -86,7 +91,7 @@ export function analyzeFactorial(factorCols: { name: string; values: (number | n
   const nCenter = isCenter.filter(Boolean).length;
 
   // terms: all subsets by increasing order
-  const letters = factors.map((f, i) => (f.name.length <= 3 ? f.name : String.fromCharCode(65 + i)));
+  const letters = factorLabels(factors.map((f) => f.name));
   const subsets: number[][] = [];
   for (let order = 1; order <= k; order++) {
     const rec = (start: number, acc: number[]) => {

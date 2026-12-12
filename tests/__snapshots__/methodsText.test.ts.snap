@@ -1,0 +1,50 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Factorial screen > without center points or replicates, it says Lenth's method was used 1`] = `
+{
+  "methods": "A two-level factorial screen in 3 factors (A = DNA (ug), 1 to 3; B = Reagent ratio, 2 to 4; C = Cell density (M/mL), 0.5 to 1) was analysed by least squares on coded −1/+1 levels; an effect is the change in response from the low to the high level. There were no residual degrees of freedom, so effects were judged with Lenth's pseudo standard error (PSE = 1.01); an effect larger than the margin of error (ME = 3.81) was called active, and the simultaneous margin of error is 9.12.",
+  "results": "Active effects: A 15.9 (p = 0.002); B 9.77 (p = 0.006); A×B 6.12 (p = 0.018).",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > lin_linear 1`] = `
+{
+  "methods": "A straight-line standard curve was fitted to 14 points (7 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
+  "results": "Slope 0.00103 (95% CI 0.00102 to 0.00105), intercept 0.0898, R² = 0.9994, n = 14. Recovery of the standards ranged from 94.3% to 102%.",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > preset_bca_linear 1`] = `
+{
+  "methods": "A quadratic standard curve was fitted to 14 points (7 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
+  "results": "Quadratic term -3.63e-8, linear term 0.0011, intercept 0.075, R² = 0.9997, n = 14. Recovery of the standards ranged from 97.7% to 101%.",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > preset_doe_transfection 1`] = `
+{
+  "methods": "A two-level factorial screen in 3 factors (A = DNA (ug), 1 to 3; B = Reagent ratio, 2 to 4; C = Cell density (M/mL), 0.5 to 1) was analysed by least squares on coded −1/+1 levels; an effect is the change in response from the low to the high level. Effects were tested with t-tests on 2 residual degrees of freedom (α = 0.05). Center points were used to test for curvature.",
+  "results": "Active effects: A 15.9 (p = 0.0004); B 9.77 (p = 0.001); A×B 6.12 (p = 0.003); C -1.77 (p = 0.031). Curvature: 2, p = 0.022. R² = 0.9995.",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > preset_power_planner 1`] = `
+{
+  "methods": "An a priori power analysis for a two-sample independent t-test indicated that n = 26 per group (total N = 52) is required to detect an effect size of Cohen's d = 0.80 with 80% statistical power (achieved power = 80.7%) at two-sided α = 0.05. Accounting for 10% expected attrition/dropout, the target enrollment is n = 29 per group (total N = 58).",
+  "results": "Two-Sample t-test (Independent Means): n = 26 per group (total N = 52) gives 80.7% power; with the expected dropout, the enrollment target is n = 29 per group (total N = 58).",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > preset_spc_shaft 1`] = `
+{
+  "methods": "15 subgroups of 3 were plotted on X-bar and R charts; the within sigma was the average range divided by d2 (AIAG constants). Control limits are at ±3 sigma. Each point was checked with four run rules: one point beyond 3σ, 9 points in a row on one side of the center line, 6 points in a row rising or falling, and 2 of 3 points beyond 2σ on the same side. A point outside the R chart limits was also a signal. Capability against LSL = 9.95, USL = 10.05 was computed as Cp and Cpk (within sigma) and Pp and Ppk (overall sigma), with approximate 95% CIs (Bissell); normality was checked with the Shapiro-Wilk test.",
+  "results": "Center line 10.0069, control limits 10.0008 to 10.0131. 10 of 15 points gave an out-of-control signal (Rule 1 (Beyond 3σ): 5; Rule 2 (9-pt shift): 2; Rule 3 (6-pt trend): 3; Rule 4 (2 of 3 > 2σ): 10). Cpk = 4.05 (95% CI 3.2 to 4.9), Ppk = 1.43 (95% CI 1.11 to 1.74). Not assessable: process out of control (10 signals).",
+}
+`;
+
+exports[`SPC > one value per row is an I-MR chart; no specs, no capability 1`] = `
+{
+  "methods": "15 individual values were plotted on an individuals and moving-range (I-MR) chart; the within sigma was the average moving range divided by d2 = 1.128. Control limits are at ±3 sigma. Each point was checked with four run rules: one point beyond 3σ, 9 points in a row on one side of the center line, 6 points in a row rising or falling, and 2 of 3 points beyond 2σ on the same side. A point outside the moving-range chart limits was also a signal.",
+  "results": "Center line 10.0065, control limits 9.9894 to 10.0236. 3 of 15 points gave an out-of-control signal (Rule 1 (Beyond 3σ): 1; Rule 3 (6-pt trend): 3; Rule 4 (2 of 3 > 2σ): 1).",
+}
+`;
