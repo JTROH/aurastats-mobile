@@ -803,3 +803,9 @@ body,
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
+/* Long numbers may break; the column headers must not */
+.receipt-table th {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
