@@ -23,10 +23,12 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
+import { StepLogCard } from './components/StepLogCard';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
 import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
-import { applyPatchWithLog, makeEvent, sha256Hex } from './core/stepLog';
+import { applyPatchWithLog, hasFirstLook, makeEvent, markFirstLook, sha256Hex } from './core/stepLog';
+import { canStartFirstLook, firstLookDelay, firstLookDetail, hasValidResult } from './core/stepLogView';
 import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfig } from './core/types';
 import type { OcrSettings } from './ocr/types';
 import {
@@ -130,6 +132,54 @@ export const App: React.FC = () => {
 
   // Every mode goes through one parser + analysis pipeline (see core/pipeline.ts)
   const bundle = useMemo(() => runAnalysis(activeProject), [activeProject]);
+
+  // First look: a valid result stays on screen with no change to the project for a dwell time
+  // (longer on wide screens). The timer does not run while the user types in the data grid,
+  // while a modal covers the screen, or while the app is in the background; any edit restarts it.
+  const resultsRef = useRef<HTMLDivElement | null>(null);
+  const [resultsVisible, setResultsVisible] = useState(false);
+  const [gridFocused, setGridFocused] = useState(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [pageHidden, setPageHidden] = useState(() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  useEffect(() => {
+    const el = resultsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => setResultsVisible(entry.isIntersecting), { threshold: 0.1 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const onVis = () => setPageHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+  const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
+  const modalOpen = showScanModal || showProjectsModal || showSettingsModal;
+  useEffect(() => {
+    if (!activeProject) return;
+    const ok = canStartFirstLook({
+      resultValid,
+      resultsVisible,
+      // Only while the grid is still on screen and really holds focus (a phone tab switch can hide
+      // a focused cell without a blur event)
+      gridFocused:
+        gridFocused &&
+        !!gridRef.current &&
+        gridRef.current.offsetParent !== null &&
+        gridRef.current.contains(document.activeElement),
+      modalOpen,
+      pageHidden,
+      alreadyLooked: hasFirstLook(activeProject),
+    });
+    if (!ok) return;
+    const id = activeProject.id;
+    const detail = firstLookDetail(activeProject.mode, bundle);
+    const wide = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 960px)').matches === true;
+    const t = setTimeout(() => {
+      setProjects((prev) => prev.map((p) => (p.id === id ? markFirstLook(p, Date.now(), detail) : p)));
+    }, firstLookDelay(wide));
+    return () => clearTimeout(t);
+  }, [activeProject, bundle, resultValid, resultsVisible, gridFocused, modalOpen, pageHidden]);
 
   // Group-comparison experiments offered as pilot data in the sample-size planner
   const pilots = useMemo(
@@ -448,12 +498,21 @@ export const App: React.FC = () => {
                   </label>
                 </div>
 
-                <DataGrid
-                  numberFormat={activeProject.numberFormat ?? 'auto'}
-                  mode={activeProject.mode}
-                  columns={activeProject.columns}
-                  onChange={(cols) => updateActiveProject({ columns: cols })}
-                />
+                {/* Focus inside the grid means data entry: the first-look timer waits */}
+                <div
+                  ref={gridRef}
+                  onFocus={() => setGridFocused(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setGridFocused(false);
+                  }}
+                >
+                  <DataGrid
+                    numberFormat={activeProject.numberFormat ?? 'auto'}
+                    mode={activeProject.mode}
+                    columns={activeProject.columns}
+                    onChange={(cols) => updateActiveProject({ columns: cols })}
+                  />
+                </div>
               </div>
             )}
 
@@ -480,14 +539,18 @@ export const App: React.FC = () => {
               interpolatedPoint={interpolatedPoint}
             />
 
-            <ResultsPanel
-              project={activeProject}
-              bundle={bundle}
-              onUpdate={updateActiveProject}
-              onInterpolatedPoint={setInterpolatedPoint}
-            />
+            <div ref={resultsRef}>
+              <ResultsPanel
+                project={activeProject}
+                bundle={bundle}
+                onUpdate={updateActiveProject}
+                onInterpolatedPoint={setInterpolatedPoint}
+              />
+            </div>
 
             <MethodsCard project={activeProject} bundle={bundle} />
+
+            <StepLogCard project={activeProject} />
           </section>
 
           {/* Mobile-only Code/Export Tab */}

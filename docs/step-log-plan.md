@@ -1,6 +1,8 @@
 # Step log: plan
 
-Status: Phase 1 is done (PR #1). Phases 2–5 are not built yet.
+Status: Phase 1 is done (PR #1). Phase 2 is done (PR #2). Phases 3–5 are not built yet.
+
+First look, as built: a valid result is on screen with no change to the project for 2 seconds on phones (Results tab open) or 5 seconds on wide screens (results column in view). The timer does not run while focus is in the data grid, while a modal is open, or while the app is in the background, and any edit restarts it. So typing data with the results column open is not a look. The sample-size planner never counts as a look.
 
 ## Goal
 
