@@ -1,11 +1,14 @@
 /* Dark theme colors: the Delft Dusk design system (fonts are not taken from it). */
 :root {
-  --bg-app: #2d3249; /* Delft Dusk bg */
-  --bg-surface: #353b56; /* surface */
-  --bg-elevated: #2d3249; /* bg: boxes inside a card sit one step down */
-  --bg-input: #262a3e; /* bg-sunken: inputs, tables, plot areas */
-  --border: #42465b; /* divider */
-  --border-strong: #908a97; /* option-border */
+  --bg-app: #06122c; /* Delft Dusk bg: navy page */
+  --bg-surface: #1e253f; /* surface: cards, bars, sheets */
+  --bg-elevated: #0d1934; /* bg-sunken: wells inside a card (stat boxes, notes) */
+  --bg-raised: #2f3550; /* raised: table header rows */
+  --bg-input: #0d1934; /* bg-sunken: inputs, tables, plot areas */
+  --border: #375076; /* panel-border: 1px edge of cards and sheets */
+  --divider: #2a324a; /* divider: hairlines and table row lines */
+  --control-border: #908a97; /* option-border: edge of buttons and inputs (3:1 on every layer) */
+  --border-strong: #a9a3b0; /* input-border-hover */
   --text-primary: #f4efe9; /* text */
   --text-secondary: #b8b2c2; /* text-muted */
   --text-muted: #b8b2c2; /* text-muted (Delft Dusk has one secondary tone) */
@@ -17,18 +20,24 @@
   --action-hover: #cfa089;
   --action-pressed: #b1816a;
   --on-action: #251211; /* ink */
-  --option: #6a6371; /* option button fill */
+  --option: #6a6371; /* option and secondary button fill */
   --option-hover: #706978;
+  --option-pressed: #5a5460;
   --option-border: #908a97;
-  --code-bg: #262a3e;
+  --code-bg: #0d1934;
   --code-text: #f4efe9;
-  --backdrop: rgba(37, 18, 17, 0.72);
-  --success: #22c55e;
-  --success-soft: rgba(34, 197, 94, 0.14);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.16);
-  --danger: #ff8a8a; /* lighter red: 4.8:1 on surface (Delft Dusk has no status colors yet) */
-  --danger-soft: rgba(255, 138, 138, 0.15);
+  --backdrop: rgba(3, 8, 20, 0.72); /* scrim */
+  --success: #4eccd3; /* teal */
+  --success-soft: #243951; /* success-tint */
+  --success-border: #347082;
+  --success-wash: rgba(78, 204, 211, 0.25); /* see-through, over a photo */
+  --warn: #ece36d; /* warning: lemon */
+  --warn-soft: #373c45; /* warning-tint */
+  --warn-border: #7b7a54;
+  --warn-wash: rgba(236, 227, 109, 0.22);
+  --danger: #f37952; /* error: vermilion */
+  --danger-soft: #382f41; /* error-tint */
+  --danger-border: #7e4b48;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -38,12 +47,16 @@
   --font-mono: 'SF Mono', ui-monospace, 'Fira Code', monospace;
 }
 
+/* Light theme: Delft Dusk has no light theme, so it keeps its old look. */
 [data-theme='light'] {
   --bg-app: #f1f5f9;
   --bg-surface: #ffffff;
   --bg-elevated: #f8fafc;
+  --bg-raised: #f8fafc;
   --bg-input: #f8fafc;
   --border: #cbd5e1;
+  --divider: #cbd5e1;
+  --control-border: #cbd5e1;
   --border-strong: #94a3b8;
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -51,8 +64,17 @@
   --accent: #0284c7;
   --accent-strong: #0369a1;
   --accent-soft: rgba(2, 132, 199, 0.1);
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --success-border: rgba(34, 197, 94, 0.45);
+  --success-wash: rgba(34, 197, 94, 0.25);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.16);
+  --warn-border: rgba(245, 158, 11, 0.45);
+  --warn-wash: rgba(245, 158, 11, 0.22);
   --danger: #ef4444;
   --danger-soft: rgba(239, 68, 68, 0.15);
+  --danger-border: rgba(239, 68, 68, 0.35);
   --on-accent: #ffffff;
   --action: #0284c7;
   --action-hover: #0369a1;
@@ -60,6 +82,7 @@
   --on-action: #ffffff;
   --option: #f8fafc;
   --option-hover: #f1f5f9;
+  --option-pressed: #e2e8f0;
   --option-border: #cbd5e1;
 }
 
@@ -97,7 +120,7 @@ body,
   gap: 10px;
   padding: calc(10px + var(--safe-top)) 14px 10px;
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -164,7 +187,7 @@ body,
   gap: 6px;
   padding: 8px 14px;
   background: var(--bg-surface);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
   overflow-x: auto;
 }
 
@@ -222,7 +245,7 @@ body,
   right: 0;
   bottom: 0;
   background: var(--bg-surface);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--divider);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   padding: 6px 8px calc(8px + var(--safe-bottom));
@@ -280,8 +303,8 @@ body,
   justify-content: center;
   gap: 6px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  border: 1px solid var(--control-border);
+  background: var(--option);
   color: var(--text-primary);
   padding: 8px 12px;
   font-size: 13px;
@@ -297,9 +320,11 @@ body,
 }
 .btn:active {
   transform: scale(0.97);
+  background: var(--option-pressed);
 }
 .btn:hover {
   border-color: var(--border-strong);
+  background: var(--option-hover);
 }
 .btn-primary,
 .btn-scan {
@@ -326,14 +351,20 @@ body,
 }
 .btn-danger {
   color: var(--danger);
-  border-color: rgba(239, 68, 68, 0.35);
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+.btn-danger:hover,
+.btn-danger:active {
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 
 .select-input,
 .text-input {
   background: var(--bg-input);
   color: var(--text-primary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   padding: 7px 10px;
   font-size: 13px;
@@ -367,9 +398,9 @@ body,
 }
 
 .data-table th {
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
-  border-right: 1px solid var(--border);
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--divider);
+  border-right: 1px solid var(--divider);
   padding: 6px;
   vertical-align: top;
   min-width: 132px;
@@ -432,14 +463,14 @@ body,
   font-size: 11px;
   color: var(--text-muted);
   background: var(--bg-elevated);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
   user-select: none;
 }
 
 .data-table td {
-  border-bottom: 1px solid var(--border);
-  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
+  border-right: 1px solid var(--divider);
   padding: 0;
   position: relative;
 }
@@ -468,7 +499,7 @@ body,
 .cell-input.excluded {
   text-decoration: line-through;
   color: var(--text-muted);
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--danger-soft);
 }
 .cell-input.flagged-warn {
   background: var(--warn-soft);
@@ -586,7 +617,7 @@ body,
 .summary-table td {
   padding: 7px 8px;
   text-align: left;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
   font-family: var(--font-mono);
   white-space: nowrap;
 }
@@ -667,7 +698,7 @@ body,
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
 }
 
 .modal-body {
@@ -682,7 +713,7 @@ body,
   justify-content: flex-end;
   gap: 8px;
   padding: 12px 16px calc(12px + var(--safe-bottom));
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--divider);
   background: var(--bg-surface);
 }
 
@@ -722,11 +753,11 @@ body,
 }
 .ocr-bbox.warn {
   border-color: var(--warn);
-  background: rgba(245, 158, 11, 0.22);
+  background: var(--warn-wash);
 }
 .ocr-bbox.selected {
-  border: 2.5px solid #22c55e;
-  background: rgba(34, 197, 94, 0.25);
+  border: 2.5px solid var(--success);
+  background: var(--success-wash);
   z-index: 4;
 }
 
@@ -826,7 +857,7 @@ body,
 .receipt-table td {
   text-align: left;
   padding: 3px 6px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
   overflow-wrap: anywhere;
 }
 /* Long numbers may break; the column headers must not */
@@ -894,7 +925,7 @@ body,
   justify-content: space-between;
   gap: 12px;
   padding: 4px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--divider);
 }
 .plan-list li span:first-child {
   color: var(--text-secondary);
