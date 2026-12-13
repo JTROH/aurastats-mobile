@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { AnalysisMode, ExperimentProject } from '../core/types';
+import { UndoBar } from './UndoBar';
 
 const MODE_NAME: Record<AnalysisMode, string> = {
   group: 'Group Comparison',
@@ -19,6 +20,9 @@ interface ProjectsModalProps {
   onSelect: (id: string) => void;
   onCreateNew: (mode: AnalysisMode) => void;
   onDelete: (id: string) => void;
+  /** Title of the project just deleted, while it can still be brought back */
+  lastDeletedTitle?: string | null;
+  onUndoDelete?: () => void;
   onClose: () => void;
 }
 
@@ -28,6 +32,8 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onSelect,
   onCreateNew,
   onDelete,
+  lastDeletedTitle,
+  onUndoDelete,
   onClose,
 }) => {
   // Delete needs a second tap: the first tap asks, the second removes the project
@@ -47,6 +53,9 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
         </div>
 
         <div className="modal-body">
+          {lastDeletedTitle && onUndoDelete && (
+            <UndoBar title={lastDeletedTitle} onUndo={onUndoDelete} style={{ marginBottom: 12 }} />
+          )}
           <div className="divider-row" style={{ marginBottom: 14 }}>
             {(
               [
@@ -150,7 +159,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <span className="helper-text" style={{ whiteSpace: 'nowrap' }}>
-                        Delete? No undo.
+                        Delete?
                       </span>
                       <button
                         className="btn btn-danger"

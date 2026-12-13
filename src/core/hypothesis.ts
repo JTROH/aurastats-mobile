@@ -51,6 +51,19 @@ import {
 // helpers
 // ---------------------------------------------------------------------------
 
+/** Significance levels offered in Compare Groups; CIs follow as (1 − α) */
+export const ALPHA_CHOICES = [0.1, 0.05, 0.01, 0.005, 0.001] as const;
+
+/** A usable α: anything outside (0, 0.5) falls back to 0.05 */
+export function safeAlpha(a: unknown): number {
+  return typeof a === 'number' && a > 0 && a < 0.5 ? a : 0.05;
+}
+
+/** "95" for 0.95, "99.9" for 0.999 */
+export function ciPct(level: number): string {
+  return String(+(level * 100).toPrecision(4));
+}
+
 export function fmtP(p: number): string {
   if (!Number.isFinite(p)) return 'p undefined';
   if (p < 0.0001) return 'p < 0.0001';
@@ -115,8 +128,8 @@ function welchDf(v1: number, n1: number, v2: number, n2: number): number {
 // Two-group tests
 // ---------------------------------------------------------------------------
 
-/** Unpaired Student's or Welch's t-test with 95% CI and Hedges' g */
-export function tTestUnpaired(g1: number[], g2: number[], equalVar = true): HypothesisTestResult | null {
+/** Unpaired Student's or Welch's t-test with a (1 − α) CI (95% by default) and Hedges' g */
+export function tTestUnpaired(g1: number[], g2: number[], equalVar = true, alpha = 0.05): HypothesisTestResult | null {
   const n1 = g1.length;
   const n2 = g2.length;
   if (n1 < 2 || n2 < 2) return null;
@@ -142,7 +155,7 @@ export function tTestUnpaired(g1: number[], g2: number[], equalVar = true): Hypo
   }
   const tStat = meanDiff / se;
   const pValue = tTwoSidedP(tStat, df);
-  const ciHalf = tCriticalValue(df, 0.05) * se;
+  const ciHalf = tCriticalValue(df, alpha) * se;
   const pooledSD = Math.sqrt(pooledVar);
   const jCorr = 1 - 3 / (4 * (n1 + n2 - 2) - 1);
   return {
@@ -155,7 +168,7 @@ export function tTestUnpaired(g1: number[], g2: number[], equalVar = true): Hypo
     meanDiff,
     ci95Lower: meanDiff - ciHalf,
     ci95Upper: meanDiff + ciHalf,
-    ciLevel: 0.95,
+    ciLevel: 1 - alpha,
     se,
     effectSizeName: "Hedges' g",
     effectSize: pooledSD === 0 ? NaN : (meanDiff / pooledSD) * jCorr,
@@ -163,8 +176,8 @@ export function tTestUnpaired(g1: number[], g2: number[], equalVar = true): Hypo
   };
 }
 
-/** Paired t-test with 95% CI and Cohen's dz */
-export function tTestPaired(g1: number[], g2: number[]): HypothesisTestResult | null {
+/** Paired t-test with a (1 − α) CI (95% by default) and Cohen's dz */
+export function tTestPaired(g1: number[], g2: number[], alpha = 0.05): HypothesisTestResult | null {
   if (g1.length !== g2.length || g1.length < 2) return null;
   const diffs = g1.map((x, i) => x - g2[i]);
   const n = diffs.length;
@@ -181,7 +194,7 @@ export function tTestPaired(g1: number[], g2: number[]): HypothesisTestResult | 
   }
   const tStat = mDiff / se;
   const pValue = tTwoSidedP(tStat, df);
-  const tCrit = tCriticalValue(df, 0.05);
+  const tCrit = tCriticalValue(df, alpha);
   return {
     testName: 'Paired t-test',
     statName: 't',
@@ -192,7 +205,7 @@ export function tTestPaired(g1: number[], g2: number[]): HypothesisTestResult | 
     meanDiff: mDiff,
     ci95Lower: mDiff - tCrit * se,
     ci95Upper: mDiff + tCrit * se,
-    ciLevel: 0.95,
+    ciLevel: 1 - alpha,
     se,
     effectSizeName: "Cohen's dz",
     effectSize: mDiff / sdDiff,
@@ -313,7 +326,8 @@ export function tostEquivalence(
   g1: number[],
   g2: number[],
   margin: number,
-  paired: boolean
+  paired: boolean,
+  alpha = 0.05
 ): HypothesisTestResult | null {
   if (!(margin > 0)) return null;
   let diff: number;
@@ -342,8 +356,10 @@ export function tostEquivalence(
   const pLower = studentTCDF(-tLow, df);
   const pUpper = studentTCDF(tUpp, df);
   const pValue = Math.max(pLower, pUpper);
-  const tCrit = tCriticalValue(df, 0.1); // 90% CI <-> two 5% one-sided tests
-  const equivalent = pValue < 0.05;
+  // (1 − 2α) CI <-> two one-sided tests at α (90% CI for α = 0.05)
+  const tCrit = tCriticalValue(df, 2 * alpha);
+  const ciPct = `${+((1 - 2 * alpha) * 100).toPrecision(4)}%`;
+  const equivalent = pValue < alpha;
   return {
     testName,
     statName: 't',
@@ -354,12 +370,12 @@ export function tostEquivalence(
     meanDiff: diff,
     ci95Lower: diff - tCrit * se,
     ci95Upper: diff + tCrit * se,
-    ciLevel: 0.9,
+    ciLevel: 1 - 2 * alpha,
     se,
     equivalence: { lower: -margin, upper: margin, pLower, pUpper, equivalent },
     message: equivalent
-      ? `Equivalent within ±${fmtNum(margin)}: 90% CI [${fmtNum(diff - tCrit * se)}, ${fmtNum(diff + tCrit * se)}] lies inside the margin (TOST ${fmtP(pValue)})`
-      : `Equivalence NOT demonstrated within ±${fmtNum(margin)}: 90% CI [${fmtNum(diff - tCrit * se)}, ${fmtNum(diff + tCrit * se)}] (TOST ${fmtP(pValue)}). Absence of a significant difference is not evidence of equivalence.`,
+      ? `Equivalent within ±${fmtNum(margin)}: ${ciPct} CI [${fmtNum(diff - tCrit * se)}, ${fmtNum(diff + tCrit * se)}] lies inside the margin (TOST ${fmtP(pValue)})`
+      : `Equivalence NOT demonstrated within ±${fmtNum(margin)}: ${ciPct} CI [${fmtNum(diff - tCrit * se)}, ${fmtNum(diff + tCrit * se)}] (TOST ${fmtP(pValue)}). Absence of a significant difference is not evidence of equivalence.`,
   };
 }
 
@@ -371,11 +387,11 @@ function groupStats(groups: number[][]) {
   return groups.map((g) => ({ n: g.length, m: mean(g), v: variance(g, true) }));
 }
 
-/** Tukey-Kramer HSD with simultaneous 95% CIs (pooled variance) */
-export function tukeyHSD(groups: number[][], names: string[], msWithin: number, dfWithin: number): PostHocPair[] {
+/** Tukey-Kramer HSD with simultaneous (1 − α) CIs (pooled variance) */
+export function tukeyHSD(groups: number[][], names: string[], msWithin: number, dfWithin: number, alpha = 0.05): PostHocPair[] {
   const k = groups.length;
   const st = groupStats(groups);
-  const qCrit = studentizedRangeInv(0.05, k, dfWithin);
+  const qCrit = studentizedRangeInv(alpha, k, dfWithin);
   const pairs: PostHocPair[] = [];
   for (let i = 0; i < k; i++) {
     for (let j = i + 1; j < k; j++) {
@@ -383,14 +399,14 @@ export function tukeyHSD(groups: number[][], names: string[], msWithin: number, 
       const se = Math.sqrt(0.5 * msWithin * (1 / st[i].n + 1 / st[j].n));
       const q = se === 0 ? NaN : Math.abs(diff) / se;
       const p = se === 0 ? NaN : studentizedRangePValue(q, k, dfWithin);
-      pairs.push(makePair(names, i, j, diff, q, 'q', p, p, diff - qCrit * se, diff + qCrit * se));
+      pairs.push(makePair(names, i, j, diff, q, 'q', p, p, diff - qCrit * se, diff + qCrit * se, alpha));
     }
   }
   return pairs;
 }
 
 /** Games-Howell pairwise comparisons (no equal-variance assumption) with simultaneous CIs */
-export function gamesHowell(groups: number[][], names: string[]): PostHocPair[] {
+export function gamesHowell(groups: number[][], names: string[], alpha = 0.05): PostHocPair[] {
   const k = groups.length;
   const st = groupStats(groups);
   const pairs: PostHocPair[] = [];
@@ -403,16 +419,16 @@ export function gamesHowell(groups: number[][], names: string[]): PostHocPair[] 
       const df = welchDf(st[i].v, st[i].n, st[j].v, st[j].n);
       const t = se === 0 ? NaN : diff / se;
       const p = se === 0 ? NaN : studentizedRangePValue(Math.abs(t) * Math.SQRT2, k, df);
-      const qCrit = se === 0 ? NaN : studentizedRangeInv(0.05, k, df);
+      const qCrit = se === 0 ? NaN : studentizedRangeInv(alpha, k, df);
       const half = (qCrit / Math.SQRT2) * se;
-      pairs.push(makePair(names, i, j, diff, t, 't', p, p, diff - half, diff + half));
+      pairs.push(makePair(names, i, j, diff, t, 't', p, p, diff - half, diff + half, alpha));
     }
   }
   return pairs;
 }
 
 /** Dunnett's many-to-one comparisons against group 0 (pooled variance), exact multivariate-t */
-export function dunnettVsControl(groups: number[][], names: string[]): { pairs: PostHocPair[]; mse: number; df: number } {
+export function dunnettVsControl(groups: number[][], names: string[], alpha = 0.05): { pairs: PostHocPair[]; mse: number; df: number } {
   const k = groups.length;
   const st = groupStats(groups);
   const N = st.reduce((s, g) => s + g.n, 0);
@@ -420,27 +436,27 @@ export function dunnettVsControl(groups: number[][], names: string[]): { pairs: 
   const mse = st.reduce((s, g) => s + (g.n - 1) * g.v, 0) / df;
   const n0 = st[0].n;
   const lambdas = st.slice(1).map((g) => Math.sqrt(g.n / (g.n + n0)));
-  const crit = dunnettCritical(0.05, lambdas, df);
+  const crit = dunnettCritical(alpha, lambdas, df);
   const pairs: PostHocPair[] = [];
   for (let i = 1; i < k; i++) {
     const diff = st[i].m - st[0].m;
     const se = Math.sqrt(mse * (1 / st[i].n + 1 / n0));
     const t = se === 0 ? NaN : diff / se;
     const p = se === 0 ? NaN : dunnettPValue(Math.abs(t), lambdas, df);
-    pairs.push(makePair(names, i, 0, diff, t, 't', p, p, diff - crit * se, diff + crit * se));
+    pairs.push(makePair(names, i, 0, diff, t, 't', p, p, diff - crit * se, diff + crit * se, alpha));
   }
   return { pairs, mse, df };
 }
 
 /** Welch t-tests of each group against group 0, Holm-adjusted (unequal-variance alternative to Dunnett) */
-export function welchVsControl(groups: number[][], names: string[]): PostHocPair[] {
+export function welchVsControl(groups: number[][], names: string[], alpha = 0.05): PostHocPair[] {
   const raw = groups.slice(1).map((g, idx) => {
-    const r = tTestUnpaired(g, groups[0], false);
+    const r = tTestUnpaired(g, groups[0], false, alpha);
     return { idx: idx + 1, r };
   });
   const adj = holmAdjust(raw.map((x) => x.r?.pValue ?? NaN));
   return raw.map((x, m) =>
-    makePair(names, x.idx, 0, x.r?.meanDiff ?? NaN, x.r?.stat ?? NaN, 't', x.r?.pValue ?? NaN, adj[m], x.r?.ci95Lower, x.r?.ci95Upper)
+    makePair(names, x.idx, 0, x.r?.meanDiff ?? NaN, x.r?.stat ?? NaN, 't', x.r?.pValue ?? NaN, adj[m], x.r?.ci95Lower, x.r?.ci95Upper, alpha)
   );
 }
 
@@ -454,7 +470,8 @@ function makePair(
   p: number,
   adjP: number,
   lo?: number,
-  hi?: number
+  hi?: number,
+  alpha = 0.05
 ): PostHocPair {
   return {
     groupA: names[i],
@@ -469,7 +486,7 @@ function makePair(
     pValue: p,
     adjustedPValue: adjP,
     stars: formatStars(adjP),
-    significant: Number.isFinite(adjP) && adjP < 0.05,
+    significant: Number.isFinite(adjP) && adjP < alpha,
   };
 }
 
@@ -489,7 +506,7 @@ function anovaCore(groups: number[][]) {
 }
 
 /** Classic one-way ANOVA (equal variances) with Tukey-Kramer post-hoc */
-export function oneWayAnova(groups: number[][], names?: string[]): HypothesisTestResult | null {
+export function oneWayAnova(groups: number[][], names?: string[], alpha = 0.05): HypothesisTestResult | null {
   const valid = groups.map((g, i) => ({ g, name: names?.[i] || `Group ${i + 1}` })).filter((x) => x.g.length > 0);
   const vg = valid.map((v) => v.g);
   const vn = valid.map((v) => v.name);
@@ -506,7 +523,7 @@ export function oneWayAnova(groups: number[][], names?: string[]): HypothesisTes
   }
   const F = msB / msW;
   const pValue = fSF(F, dfB, dfW);
-  const postHoc = k >= 3 ? tukeyHSD(vg, vn, msW, dfW) : undefined;
+  const postHoc = k >= 3 ? tukeyHSD(vg, vn, msW, dfW, alpha) : undefined;
   return {
     testName: 'One-Way ANOVA',
     statName: 'F',
@@ -524,7 +541,7 @@ export function oneWayAnova(groups: number[][], names?: string[]): HypothesisTes
 }
 
 /** Welch's heteroscedastic one-way ANOVA with Games-Howell post-hoc */
-export function welchAnova(groups: number[][], names?: string[]): HypothesisTestResult | null {
+export function welchAnova(groups: number[][], names?: string[], alpha = 0.05): HypothesisTestResult | null {
   const valid = groups.map((g, i) => ({ g, name: names?.[i] || `Group ${i + 1}` })).filter((x) => x.g.length > 0);
   const vg = valid.map((v) => v.g);
   const vn = valid.map((v) => v.name);
@@ -549,7 +566,7 @@ export function welchAnova(groups: number[][], names?: string[]): HypothesisTest
   const df1 = k - 1;
   const df2 = (k * k - 1) / (3 * lam);
   const pValue = fSF(F, df1, df2);
-  const postHoc = k >= 3 ? gamesHowell(vg, vn) : undefined;
+  const postHoc = k >= 3 ? gamesHowell(vg, vn, alpha) : undefined;
   return {
     testName: "Welch's ANOVA",
     statName: 'F',
@@ -567,16 +584,16 @@ export function welchAnova(groups: number[][], names?: string[]): HypothesisTest
 }
 
 /** Dunnett test as a stand-alone result (classic ANOVA omnibus + many-to-one comparisons) */
-export function dunnettTest(groups: number[][], names: string[]): HypothesisTestResult | null {
-  const base = oneWayAnova(groups, names);
+export function dunnettTest(groups: number[][], names: string[], alpha = 0.05): HypothesisTestResult | null {
+  const base = oneWayAnova(groups, names, alpha);
   if (!base) return null;
   if (base.undefinedReason) return { ...base, testName: "One-Way ANOVA + Dunnett's" };
-  const { pairs } = dunnettVsControl(groups, names);
+  const { pairs } = dunnettVsControl(groups, names, alpha);
   return { ...base, testName: "One-Way ANOVA + Dunnett's", postHocMethod: `Dunnett vs ${names[0]}`, postHoc: pairs };
 }
 
 /** Dunn's post-hoc with Holm adjustment (all pairs, or vs control) */
-export function dunnPostHoc(groups: number[][], names: string[], vsControl = false): PostHocPair[] {
+export function dunnPostHoc(groups: number[][], names: string[], vsControl = false, alpha = 0.05): PostHocPair[] {
   const k = groups.length;
   const flat: number[] = [];
   const gi: number[] = [];
@@ -604,13 +621,13 @@ export function dunnPostHoc(groups: number[][], names: string[], vsControl = fal
   raw.forEach((r, i) => {
     r.adjustedPValue = adj[i];
     r.stars = formatStars(adj[i]);
-    r.significant = adj[i] < 0.05;
+    r.significant = adj[i] < alpha;
   });
   return raw;
 }
 
 /** Kruskal-Wallis H test with tie correction and Dunn's Holm post-hoc */
-export function kruskalWallis(groups: number[][], names?: string[], vsControl = false): HypothesisTestResult | null {
+export function kruskalWallis(groups: number[][], names?: string[], vsControl = false, alpha = 0.05): HypothesisTestResult | null {
   const valid = groups.map((g, i) => ({ g, name: names?.[i] || `Group ${i + 1}` })).filter((x) => x.g.length > 0);
   const vg = valid.map((v) => v.g);
   const vn = valid.map((v) => v.name);
@@ -633,7 +650,7 @@ export function kruskalWallis(groups: number[][], names?: string[], vsControl = 
   H /= tieCorr;
   const df = k - 1;
   const pValue = chiSquareSF(H, df);
-  const postHoc = k >= 3 ? dunnPostHoc(vg, vn, vsControl) : undefined;
+  const postHoc = k >= 3 ? dunnPostHoc(vg, vn, vsControl, alpha) : undefined;
   return {
     testName: 'Kruskal-Wallis test',
     statName: 'H',
@@ -657,7 +674,8 @@ export function kruskalWallis(groups: number[][], names?: string[], vsControl = 
 export function repeatedMeasuresAnova(
   matrix: number[][], // [block][treatment]
   names: string[],
-  vsControl = false
+  vsControl = false,
+  alpha = 0.05
 ): HypothesisTestResult | null {
   const b = matrix.length;
   const k = names.length;
@@ -721,11 +739,11 @@ export function repeatedMeasuresAnova(
       if (vsControl && i !== 0) continue;
       const a = vsControl ? j : i;
       const c = vsControl ? 0 : j;
-      raw.push({ i: a, j: c, r: tTestPaired(matrix.map((row) => row[a]), matrix.map((row) => row[c])) });
+      raw.push({ i: a, j: c, r: tTestPaired(matrix.map((row) => row[a]), matrix.map((row) => row[c]), alpha) });
     }
   const adj = holmAdjust(raw.map((x) => x.r?.pValue ?? NaN));
   const postHoc = k >= 3
-    ? raw.map((x, m) => makePair(names, x.i, x.j, x.r?.meanDiff ?? NaN, x.r?.stat ?? NaN, 't', x.r?.pValue ?? NaN, adj[m], x.r?.ci95Lower, x.r?.ci95Upper))
+    ? raw.map((x, m) => makePair(names, x.i, x.j, x.r?.meanDiff ?? NaN, x.r?.stat ?? NaN, 't', x.r?.pValue ?? NaN, adj[m], x.r?.ci95Lower, x.r?.ci95Upper, alpha))
     : undefined;
   return {
     testName,
@@ -909,13 +927,14 @@ function runTest(
   const g = d.groups;
   const k = g.length;
   const vsControl = opts.comparison === 'vs_control';
+  const a = opts.alpha;
   switch (test) {
     case 'welch':
-      return k === 2 ? tTestUnpaired(g[0], g[1], false) : null;
+      return k === 2 ? tTestUnpaired(g[0], g[1], false, a) : null;
     case 'unpaired':
-      return k === 2 ? tTestUnpaired(g[0], g[1], true) : null;
+      return k === 2 ? tTestUnpaired(g[0], g[1], true, a) : null;
     case 'paired':
-      return k === 2 && d.pairedMatrix ? tTestPaired(d.pairedMatrix.map((r) => r[0]), d.pairedMatrix.map((r) => r[1])) : null;
+      return k === 2 && d.pairedMatrix ? tTestPaired(d.pairedMatrix.map((r) => r[0]), d.pairedMatrix.map((r) => r[1]), a) : null;
     case 'mann_whitney':
       return k === 2 ? mannWhitneyU(g[0], g[1]) : null;
     case 'wilcoxon':
@@ -924,25 +943,25 @@ function runTest(
       if (k !== 2 || !(opts.tostMargin && opts.tostMargin > 0)) return null;
       const margin = opts.transform === 'log10' ? Math.abs(Math.log10(opts.tostMargin)) : opts.tostMargin;
       if (opts.design === 'paired' && d.pairedMatrix) {
-        return tostEquivalence(d.pairedMatrix.map((r) => r[0]), d.pairedMatrix.map((r) => r[1]), margin, true);
+        return tostEquivalence(d.pairedMatrix.map((r) => r[0]), d.pairedMatrix.map((r) => r[1]), margin, true, a);
       }
-      return tostEquivalence(g[0], g[1], margin, false);
+      return tostEquivalence(g[0], g[1], margin, false, a);
     }
     case 'welch_anova':
-      return welchAnova(g, names);
+      return welchAnova(g, names, a);
     case 'anova':
-      return oneWayAnova(g, names);
+      return oneWayAnova(g, names, a);
     case 'dunnett':
-      return k >= 2 ? dunnettTest(g, names) : null;
+      return k >= 2 ? dunnettTest(g, names, a) : null;
     case 'welch_control': {
-      const omni = welchAnova(g, names);
+      const omni = welchAnova(g, names, a);
       if (!omni) return null;
-      return { ...omni, testName: "Welch's ANOVA + Welch t vs control", postHocMethod: `Welch t vs ${names[0]} (Holm)`, postHoc: welchVsControl(g, names) };
+      return { ...omni, testName: "Welch's ANOVA + Welch t vs control", postHocMethod: `Welch t vs ${names[0]} (Holm)`, postHoc: welchVsControl(g, names, a) };
     }
     case 'kruskal':
-      return kruskalWallis(g, names, vsControl);
+      return kruskalWallis(g, names, vsControl, a);
     case 'rm_anova':
-      return d.pairedMatrix ? repeatedMeasuresAnova(d.pairedMatrix, names, vsControl) : null;
+      return d.pairedMatrix ? repeatedMeasuresAnova(d.pairedMatrix, names, vsControl, a) : null;
     case 'friedman':
       return d.pairedMatrix ? friedmanTest(d.pairedMatrix, names) : null;
     default:
@@ -980,7 +999,8 @@ export function analyzeGroupData(
   options: Partial<GroupOptions> = {},
   selectedTest: GroupTestChoice = 'auto'
 ): GroupAnalysisReport {
-  const opts: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...options };
+  const merged: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...options };
+  const opts: GroupOptions = { ...merged, alpha: safeAlpha(merged.alpha) };
   // Active columns: anything with at least one numeric value
   const active = data.values.map((c, i) => ({ i, n: c.filter((v) => v !== null).length })).filter((x) => x.n > 0).map((x) => x.i);
   const names = active.map((i) => data.names[i]);

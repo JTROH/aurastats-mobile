@@ -12,7 +12,7 @@
  *    lines are written out so the numbers match.
  */
 
-import { analyzeGroupData } from './hypothesis';
+import { analyzeGroupData, ciPct, safeAlpha } from './hypothesis';
 import { extractRowAligned, parseNumericCell, type DecimalMode } from './numeric';
 import type { AnalysisBundle } from './pipeline';
 import { DEFAULT_GROUP_OPTIONS, type ExperimentProject, type GroupOptions } from './types';
@@ -187,6 +187,8 @@ const PY_HOLM = [
 
 function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   const o = groupOpts(p);
+  const alpha = safeAlpha(o.alpha);
+  const conf = +(1 - alpha).toFixed(6);
   const rep = bundle.group ?? analyzeGroupData(extractRowAligned(p.columns, p.numberFormat ?? 'auto'), o, p.testChoice);
   const test = rep.effectiveTest;
   const res = rep.result;
@@ -194,6 +196,7 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   const vsControl = o.comparison === 'vs_control';
   const L: string[] = pyHeader(p, test === 'welch_anova' ? ['import pingouin as pg  # pip install pingouin'] : []);
   L.push(...PY_HOLM);
+  L.push(`alpha = ${alpha}  # significance level; CIs are ${ciPct(conf)}% (1 - alpha)`, '');
   L.push(
     'd = df[~df["excluded"]].dropna(subset=["value"])',
     o.techReps > 1
@@ -219,7 +222,7 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     case 'unpaired':
       L.push(
         `res = stats.ttest_ind(cols[0], cols[1], equal_var=${test === 'unpaired' ? 'True' : 'False'})`,
-        'ci = res.confidence_interval(0.95)',
+        `ci = res.confidence_interval(${conf})`,
         `print(f"${effLabel} {names[0]} vs {names[1]}: {${back}(cols[0].mean() - cols[1].mean()):.6g} [{${back}ci.low:.6g}, {${back}ci.high:.6g}]")`,
         'print(res)'
       );
@@ -227,7 +230,7 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     case 'paired':
       L.push(
         'res = stats.ttest_rel(cols[0], cols[1])',
-        'ci = res.confidence_interval(0.95)',
+        `ci = res.confidence_interval(${conf})`,
         `print(f"paired ${effLabel}: {${back}(cols[0] - cols[1]).mean():.6g} [{${back}ci.low:.6g}, {${back}ci.high:.6g}]")`,
         'print(res)'
       );
@@ -253,7 +256,8 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
         o.design === 'paired'
           ? `p, lower, upper = ttost_paired(cols[0], cols[1], ${lo}, ${hi})`
           : `p, lower, upper = ttost_ind(cols[0], cols[1], ${lo}, ${hi}, usevar="unequal")`,
-        'print("TOST p =", p, "| lower:", lower, "| upper:", upper)'
+        'print("TOST p =", p, "| lower:", lower, "| upper:", upper)',
+        'print("equivalent (TOST p < alpha):", p < alpha)'
       );
       break;
     }
@@ -266,13 +270,13 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       );
       break;
     case 'anova':
-      L.push('print(stats.f_oneway(*cols))', 'tk = stats.tukey_hsd(*cols)', 'print(tk)', 'print(tk.confidence_interval(0.95))');
+      L.push('print(stats.f_oneway(*cols))', 'tk = stats.tukey_hsd(*cols)', 'print(tk)', `print(tk.confidence_interval(${conf}))`);
       break;
     case 'dunnett':
       L.push(
         'print(stats.f_oneway(*cols))',
         'dn = stats.dunnett(*cols[1:], control=cols[0])',
-        'ci = dn.confidence_interval(0.95)',
+        `ci = dn.confidence_interval(${conf})`,
         'for i, n in enumerate(names[1:]):',
         `    print(f"{n} vs {names[0]}: ${effLabel} {${back}(cols[i+1].mean() - cols[0].mean()):.6g} [{${back}ci.low[i]:.6g}, {${back}ci.high[i]:.6g}], p={dn.pvalue[i]:.4g}")`
       );
@@ -568,6 +572,9 @@ function rHeader(p: ExperimentProject, pkgs: string[] = []): string[] {
 
 function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   const o = groupOpts(p);
+  const alpha = safeAlpha(o.alpha);
+  const conf = +(1 - alpha).toFixed(6);
+  const confTost = +(1 - 2 * alpha).toFixed(6);
   const rep = bundle.group;
   const test = rep?.effectiveTest ?? 'welch';
   const res = rep?.result;
@@ -575,6 +582,7 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   const vsControl = o.comparison === 'vs_control';
   const pkgs = test === 'welch_anova' ? ['rstatix'] : test === 'dunnett' ? ['multcomp'] : test === 'rm_anova' ? ['rstatix'] : [];
   const L = rHeader(p, pkgs);
+  L.push(`alpha <- ${alpha}  # significance level; CIs are ${ciPct(conf)}% (1 - alpha)`);
   L.push(
     'd <- subset(df, !excluded & !is.na(value))',
     o.techReps > 1 ? `# ${o.techReps} technical wells per biological replicate are averaged first` : '# each row is one biological replicate',
@@ -595,10 +603,10 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   switch (test) {
     case 'welch':
     case 'unpaired':
-      L.push(`tt <- t.test(cols[[1]], cols[[2]], var.equal = ${test === 'unpaired' ? 'TRUE' : 'FALSE'})`, 'print(tt)', isLog ? 'cat("ratio:", 10^diff(rev(tt$estimate)), "CI:", 10^tt$conf.int, "\\n")' : '');
+      L.push(`tt <- t.test(cols[[1]], cols[[2]], var.equal = ${test === 'unpaired' ? 'TRUE' : 'FALSE'}, conf.level = ${conf})`, 'print(tt)', isLog ? 'cat("ratio:", 10^diff(rev(tt$estimate)), "CI:", 10^tt$conf.int, "\\n")' : '');
       break;
     case 'paired':
-      L.push('tt <- t.test(cols[[1]], cols[[2]], paired = TRUE)', 'print(tt)', isLog ? 'cat("ratio:", 10^tt$estimate, "CI:", 10^tt$conf.int, "\\n")' : '');
+      L.push(`tt <- t.test(cols[[1]], cols[[2]], paired = TRUE, conf.level = ${conf})`, 'print(tt)', isLog ? 'cat("ratio:", 10^tt$estimate, "CI:", 10^tt$conf.int, "\\n")' : '');
       break;
     case 'mann_whitney':
       L.push(`print(wilcox.test(cols[[1]], cols[[2]], exact = ${exact}, correct = TRUE))  # W = U of the first group`);
@@ -614,20 +622,20 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       L.push(
         `lower <- t.test(cols[[1]], cols[[2]], mu = ${lo}, alternative = "greater", paired = ${paired}, var.equal = FALSE)`,
         `upper <- t.test(cols[[1]], cols[[2]], mu = ${hi}, alternative = "less", paired = ${paired}, var.equal = FALSE)`,
-        'cat("TOST p =", max(lower$p.value, upper$p.value), "\\n")',
-        `ci90 <- t.test(cols[[1]], cols[[2]], paired = ${paired}, conf.level = 0.90)$conf.int; print(ci90)`,
-        isLog ? 'cat("90% CI of the ratio:", 10^ci90, "\\n")' : ''
+        'cat("TOST p =", max(lower$p.value, upper$p.value), "| equivalent:", max(lower$p.value, upper$p.value) < alpha, "\\n")',
+        `ciT <- t.test(cols[[1]], cols[[2]], paired = ${paired}, conf.level = ${confTost})$conf.int; print(ciT)  # (1 - 2 alpha) CI`,
+        isLog ? `cat("${ciPct(confTost)}% CI of the ratio:", 10^ciT, "\\n")` : ''
       );
       break;
     }
     case 'welch_anova':
-      L.push('print(oneway.test(y ~ group, data = d, var.equal = FALSE))', vsControl ? '' : 'print(games_howell_test(d, y ~ group, conf.level = 0.95))');
+      L.push('print(oneway.test(y ~ group, data = d, var.equal = FALSE))', vsControl ? '' : `print(games_howell_test(d, y ~ group, conf.level = ${conf}))`);
       break;
     case 'anova':
-      L.push('fit <- aov(y ~ group, data = d); print(summary(fit)); print(TukeyHSD(fit))');
+      L.push('fit <- aov(y ~ group, data = d); print(summary(fit)); print(TukeyHSD(fit, conf.level = ' + conf + '))');
       break;
     case 'dunnett':
-      L.push('fit <- aov(y ~ group, data = d)', 'dn <- glht(fit, linfct = mcp(group = "Dunnett"))', 'print(summary(dn)); print(confint(dn))');
+      L.push('fit <- aov(y ~ group, data = d)', 'dn <- glht(fit, linfct = mcp(group = "Dunnett"))', `print(summary(dn)); print(confint(dn, level = ${conf}))`);
       break;
     case 'kruskal':
       L.push(

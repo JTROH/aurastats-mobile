@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   Target,
 } from 'lucide-react';
-import { allowedTests, recommendTest, testLabel } from '../core/hypothesis';
+import { ALPHA_CHOICES, allowedTests, ciPct, recommendTest, safeAlpha, testLabel } from '../core/hypothesis';
 import type { AnalysisBundle } from '../core/pipeline';
 import { methodsAndResults } from '../core/report';
 import {
@@ -197,7 +197,8 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
   onUpdate,
 }) => {
   const report = bundle.group;
-  const opts: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...(project.groupOptions ?? {}) };
+  const optsRaw: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...(project.groupOptions ?? {}) };
+  const opts: GroupOptions = { ...optsRaw, alpha: safeAlpha(optsRaw.alpha) };
   const k = report?.groupNames.length ?? 0;
   const choices = allowedTests(opts.design, Math.max(2, k));
   const rec = recommendTest(opts.design, opts.comparison, Math.max(2, k));
@@ -221,7 +222,8 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
           ? `Mean paired difference ${names[0]} − ${names[1]}`
           : `Difference ${names[0]} − ${names[1]}`
       : '';
-  const ciPct = Math.round((res?.ciLevel ?? 0.95) * 100);
+  const ciPctMain = ciPct(res?.ciLevel ?? 1 - opts.alpha);
+  const ciPctPost = ciPct(1 - opts.alpha);
   const headline =
     res && k === 2
       ? isLog && res.ratio !== undefined
@@ -264,6 +266,21 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <option key={n} value={n}>
                   {n === 1 ? '1 (rows = biological reps)' : `${n} wells each`}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Significance level (α)" hint={`CIs are ${ciPctPost}% (1 − α)`}>
+            <select
+              className="select-input"
+              style={selectStyle}
+              value={opts.alpha}
+              onChange={(e) => setOpts({ alpha: Number(e.target.value) })}
+              aria-label="Significance level alpha"
+            >
+              {ALPHA_CHOICES.map((a) => (
+                <option key={a} value={a}>
+                  {a === 0.05 ? '0.05 (standard)' : String(a)}
                 </option>
               ))}
             </select>
@@ -316,7 +333,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
                 {headline ? (
                   <>
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                      {effectLabel} with {ciPct}% CI
+                      {effectLabel} with {ciPctMain}% CI
                     </div>
                     <div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'var(--font-mono)', marginTop: 2 }}>{headline}</div>
                     <div className="helper-text" style={{ fontFamily: 'var(--font-mono)' }}>
@@ -388,7 +405,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
                   {isLog ? ' (log₁₀ scale)' : ''}
                 </div>
                 <div className="guardrail-detail">
-                  Lower test {fmtPLabel(res.equivalence.pLower)}, upper test {fmtPLabel(res.equivalence.pUpper)}. Equivalence is shown when the 90% CI lies
+                  Lower test {fmtPLabel(res.equivalence.pLower)}, upper test {fmtPLabel(res.equivalence.pUpper)}. Equivalence is shown when the {ciPctMain}% CI lies
                   entirely inside the margin.
                 </div>
               </div>
@@ -438,7 +455,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
                     <thead>
                       <tr>
                         <th>Comparison</th>
-                        <th>{isLog ? 'Ratio (95% CI)' : 'Difference (95% CI)'}</th>
+                        <th>{isLog ? `Ratio (${ciPctPost}% CI)` : `Difference (${ciPctPost}% CI)`}</th>
                         <th>Adj. p</th>
                         <th>Sig.</th>
                       </tr>
