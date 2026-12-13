@@ -1064,7 +1064,7 @@ export function analyzeGroupData(
     guardrails.push({
       level: 'info',
       title: 'Are these biological or technical replicates?',
-      detail: 'If some rows are repeat wells of the same sample, set "Technical replicates per sample" so they are averaged first. Treating wells as independent samples (pseudoreplication) makes p-values far too small.',
+      detail: 'If some rows are repeat wells of the same sample, set "Wells per biological sample" so they are averaged first. Treating wells as independent samples (pseudoreplication) makes p-values far too small.',
     });
   }
 
@@ -1129,7 +1129,7 @@ export function analyzeGroupData(
       title: 'Possible outliers (generalized ESD, α = 0.05)',
       detail:
         flagged.map((f) => `${f.name}: ${f.e.values.map(fmtNum).join(', ')}`).join(' · ') +
-        '. A statistical flag is not a reason to exclude. Exclude only with an assignable cause (long-press the cell; a reason is required and kept in exports).',
+        '. A statistical flag is not a reason to exclude. Exclude only with an assignable cause (tap the ⚠ or ⊘ button beside the value; a reason is required and kept in exports).',
     });
   }
 

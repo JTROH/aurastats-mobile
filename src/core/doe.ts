@@ -156,7 +156,7 @@ export function analyzeFactorial(factorCols: { name: string; values: (number | n
     guardrails.push({
       level: 'info',
       title: "Saturated design: Lenth's method",
-      detail: `No error degrees of freedom, so significance uses Lenth's pseudo standard error (PSE = ${pse.toPrecision(3)}). Effects beyond ME = ${me.toPrecision(3)} are likely active; beyond SME = ${sme.toPrecision(3)} after accounting for testing ${eff.length} effects. Read with the half-normal plot.`,
+      detail: `No error degrees of freedom, so significance uses Lenth's pseudo standard error (PSE = ${pse.toPrecision(3)}). Effects beyond ME = ${me.toPrecision(3)} are likely active; beyond SME = ${sme.toPrecision(3)} after accounting for testing ${eff.length} effects. Read with the Pareto chart of effects.`,
     });
   }
 

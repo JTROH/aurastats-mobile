@@ -36,6 +36,7 @@ import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfi
 import type { OcrSettings } from './ocr/types';
 import {
   createBlankProject,
+  loadOcrSecrets,
   loadOcrSettings,
   loadProjects,
   loadProjectsDurable,
@@ -89,6 +90,25 @@ export const App: React.FC = () => {
       activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     }
   }, [activeProject?.mode, activeProject?.id]);
+
+  // Native: the scanner key and proxy token live in the Keychain / Keystore, so they load after start-up
+  useEffect(() => {
+    let cancelled = false;
+    loadOcrSecrets()
+      .then((secrets) => {
+        if (cancelled || !secrets) return;
+        setOcrSettings((prev) => ({
+          ...prev,
+          geminiApiKey: prev.geminiApiKey || secrets.geminiApiKey,
+          proxyToken: prev.proxyToken || secrets.proxyToken,
+        }));
+      })
+      .catch(() => showToast('Could not read the scanner key from secure storage.'));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -308,8 +328,9 @@ export const App: React.FC = () => {
 
   const handleSaveOcrSettings = (next: OcrSettings) => {
     setOcrSettings(next);
-    saveOcrSettings(next);
-    showToast('Settings saved locally.');
+    saveOcrSettings(next)
+      .then(() => showToast('Settings saved locally.'))
+      .catch(() => showToast('Settings saved, but the scanner key could not be stored securely.'));
   };
 
   if (!activeProject) return null;
