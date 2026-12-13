@@ -9,6 +9,8 @@ Python for anything deeper.
 Built with **Capacitor + Vite + React + TypeScript**. Everything runs on the device; nothing leaves it
 unless you opt in to cloud handwriting OCR.
 
+**Try the web version:** https://jtroh.github.io/aurastats-mobile/ (data stays in your browser).
+
 ## Analyses
 
 | Mode | Layout | What it does |
