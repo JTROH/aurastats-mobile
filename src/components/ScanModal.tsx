@@ -178,7 +178,7 @@ export const ScanModal: React.FC<ScanModalProps> = ({
                 <Settings size={12} /> Configure Cloud
               </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <div className="choice-grid">
               <button
                 type="button"
                 className={`btn btn-sm ${engine === 'on-device' ? 'btn-primary' : ''}`}

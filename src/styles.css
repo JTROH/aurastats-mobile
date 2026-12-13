@@ -378,9 +378,29 @@ body,
 /* Quick Capture Strip */
 .capture-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
+}
+
+/* Two equal buttons side by side (e.g. the scanner's OCR engine choice) */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Buttons in a fixed grid wrap their label instead of pushing out of the cell */
+.capture-bar > .btn,
+.choice-grid > .btn {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+.capture-bar > .btn > svg,
+.choice-grid > .btn > svg {
+  flex-shrink: 0;
 }
 
 /* Touch-Optimized Data Grid */
