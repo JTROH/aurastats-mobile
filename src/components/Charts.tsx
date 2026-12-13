@@ -24,7 +24,35 @@ interface ChartsProps {
   interpolatedPoint?: { x: number; y: number } | null;
 }
 
-const PALETTE = ['#0284c7', '#7c3aed', '#0d9488', '#ea580c', '#db2777', '#2563eb'];
+/** Delft Dusk chart colors. On screen: chart-* on the navy plot well. Exported white figures: fig-*. */
+const SCREEN_COLORS = {
+  bg: 'transparent',
+  axis: '#b8b2c2', // chart-axis
+  grid: '#2a324a', // chart-grid
+  text: '#f4efe9',
+  subText: '#b8b2c2',
+  outline: '#0d1934', // bg-sunken: 1px outline of each point
+  palette: ['#65b4e9', '#fbb45e', '#c45e39', '#87e3c4', '#7174d1', '#e3769b'], // chart-1 … chart-6
+  ok: '#4eccd3', // success: center line, target
+  warn: '#ece36d', // warning: control limits
+  error: '#f37952', // error: out-of-control points
+  spec: '#9d9be7', // info: spec limits
+  focus: '#fbb45e', // accent: EC50 / IC50 marker
+};
+const FIG_COLORS: typeof SCREEN_COLORS = {
+  bg: '#ffffff', // fig-bg
+  axis: '#4a5068', // fig-axis
+  grid: '#e3e5ec', // fig-grid
+  text: '#06122c', // fig-text
+  subText: '#4a5068',
+  outline: '#ffffff',
+  palette: ['#4079a9', '#865325', '#da6c3a', '#4ca287', '#484ea9', '#b22971'], // fig-1 … fig-6
+  ok: '#4ca287', // fig-4 teal
+  warn: '#865325', // fig-2 umber
+  error: '#b22971', // fig-6 magenta
+  spec: '#484ea9', // fig-5 indigo
+  focus: '#b36300', // fig-focus
+};
 
 const perPointLabel = (r: SpcAnalysisResult) =>
   r.points.some((p) => p.ucl !== undefined) ? 'variable n' : `n=${r.subgroupSize}`;
@@ -84,16 +112,20 @@ export function buildChartSvgString(params: {
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const bg = publicationWhite ? '#ffffff' : 'transparent';
-  const axisCol = publicationWhite ? '#111827' : '#b8b2c2';
-  const gridCol = publicationWhite ? '#e2e8f0' : '#42465b';
-  const textCol = publicationWhite ? '#0f172a' : '#f4efe9';
-  const subTextCol = publicationWhite ? '#475569' : '#b8b2c2';
+  const cc = publicationWhite ? FIG_COLORS : SCREEN_COLORS;
+  const PALETTE = cc.palette;
+  const primary = cc.palette[0];
+  const secondary = cc.palette[4]; // range chart line, standard-curve points
+  const bg = cc.bg;
+  const axisCol = cc.axis;
+  const gridCol = cc.grid;
+  const textCol = cc.text;
+  const subTextCol = cc.subText;
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  const svgTheme: SvgTheme = { W, H, bg, axisCol, gridCol, textCol, subTextCol, publicationWhite, palette: PALETTE, esc };
+  const svgTheme: SvgTheme = { W, H, bg, axisCol, gridCol, textCol, subTextCol, publicationWhite, palette: PALETTE, outline: cc.outline, warn: cc.warn, error: cc.error, esc };
   if (mode === 'twoway') return buildTwoWaySvg(bundle?.twoWay ?? null, svgTheme);
   if (mode === 'ddct') return buildDdctSvg(bundle?.ddct ?? null, svgTheme);
   if (mode === 'doe') return buildDoeSvg(bundle?.doe ?? null, svgTheme);
@@ -164,13 +196,13 @@ export function buildChartSvgString(params: {
 
     if (spcResult.capability.usl !== null) {
       const py = yUpper(spcResult.capability.usl);
-      parts.push(`<line x1="${leftPad}" y1="${py}" x2="${W - rightPad}" y2="${py}" stroke="#8b5cf6" stroke-width="1.3" stroke-dasharray="3 3"/>`);
-      rightLabels.push({ y: py, text: `USL ${Number(spcResult.capability.usl.toPrecision(5))}`, color: '#8b5cf6' });
+      parts.push(`<line x1="${leftPad}" y1="${py}" x2="${W - rightPad}" y2="${py}" stroke="${cc.spec}" stroke-width="1.3" stroke-dasharray="3 3"/>`);
+      rightLabels.push({ y: py, text: `USL ${Number(spcResult.capability.usl.toPrecision(5))}`, color: cc.spec });
     }
     if (spcResult.capability.lsl !== null) {
       const py = yUpper(spcResult.capability.lsl);
-      parts.push(`<line x1="${leftPad}" y1="${py}" x2="${W - rightPad}" y2="${py}" stroke="#8b5cf6" stroke-width="1.3" stroke-dasharray="3 3"/>`);
-      rightLabels.push({ y: py, text: `LSL ${Number(spcResult.capability.lsl.toPrecision(5))}`, color: '#8b5cf6' });
+      parts.push(`<line x1="${leftPad}" y1="${py}" x2="${W - rightPad}" y2="${py}" stroke="${cc.spec}" stroke-width="1.3" stroke-dasharray="3 3"/>`);
+      rightLabels.push({ y: py, text: `LSL ${Number(spcResult.capability.lsl.toPrecision(5))}`, color: cc.spec });
     }
 
     const uclY = yUpper(spcResult.ucl);
@@ -191,16 +223,16 @@ export function buildChartSvgString(params: {
           })
           .join(' ');
       };
-      parts.push(`<path d="${step('ucl')}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
-      parts.push(`<path d="${step('lcl')}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+      parts.push(`<path d="${step('ucl')}" fill="none" stroke="${cc.warn}" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+      parts.push(`<path d="${step('lcl')}" fill="none" stroke="${cc.warn}" stroke-width="1.6" stroke-dasharray="6 4"/>`);
     } else {
-      parts.push(`<line x1="${leftPad}" y1="${uclY}" x2="${W - rightPad}" y2="${uclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+      parts.push(`<line x1="${leftPad}" y1="${uclY}" x2="${W - rightPad}" y2="${uclY}" stroke="${cc.warn}" stroke-width="1.6" stroke-dasharray="6 4"/>`);
     }
-    rightLabels.push({ y: uclY, text: `UCL ${Number(spcResult.ucl.toPrecision(5))}`, color: '#f59e0b' });
-    parts.push(`<line x1="${leftPad}" y1="${clY}" x2="${W - rightPad}" y2="${clY}" stroke="#22c55e" stroke-width="1.6"/>`);
-    rightLabels.push({ y: clY, text: `CL ${Number(spcResult.centerLine.toPrecision(5))}`, color: '#22c55e' });
-    if (!perPoint) parts.push(`<line x1="${leftPad}" y1="${lclY}" x2="${W - rightPad}" y2="${lclY}" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="6 4"/>`);
-    rightLabels.push({ y: lclY, text: `LCL ${Number(spcResult.lcl.toPrecision(5))}`, color: '#f59e0b' });
+    rightLabels.push({ y: uclY, text: `UCL ${Number(spcResult.ucl.toPrecision(5))}`, color: cc.warn });
+    parts.push(`<line x1="${leftPad}" y1="${clY}" x2="${W - rightPad}" y2="${clY}" stroke="${cc.ok}" stroke-width="1.6"/>`);
+    rightLabels.push({ y: clY, text: `CL ${Number(spcResult.centerLine.toPrecision(5))}`, color: cc.ok });
+    if (!perPoint) parts.push(`<line x1="${leftPad}" y1="${lclY}" x2="${W - rightPad}" y2="${lclY}" stroke="${cc.warn}" stroke-width="1.6" stroke-dasharray="6 4"/>`);
+    rightLabels.push({ y: lclY, text: `LCL ${Number(spcResult.lcl.toPrecision(5))}`, color: cc.warn });
 
     // Sort top-to-bottom and nudge apart any overlapping right-side limit labels (min 13px spacing)
     rightLabels.sort((a, b) => a.y - b.y);
@@ -220,17 +252,17 @@ export function buildChartSvgString(params: {
     const uPath = pts
       .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xScale(i).toFixed(1)} ${yUpper(p.centerVal).toFixed(1)}`)
       .join(' ');
-    parts.push(`<path d="${uPath}" fill="none" stroke="#0284c7" stroke-width="2.1"/>`);
+    parts.push(`<path d="${uPath}" fill="none" stroke="${primary}" stroke-width="2.1"/>`);
 
     pts.forEach((p, i) => {
       const cx = xScale(i);
       const cy = yUpper(p.centerVal);
       const ooc = p.violations.length > 0;
       if (ooc) {
-        parts.push(`<circle cx="${cx}" cy="${cy}" r="7.5" fill="#ef4444" fill-opacity="0.22"/>`);
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="7.5" fill="${cc.error}" fill-opacity="0.22"/>`);
       }
       parts.push(
-        `<circle cx="${cx}" cy="${cy}" r="${ooc ? 4.8 : 3.8}" fill="${ooc ? '#ef4444' : '#0284c7'}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.4"/>`
+        `<circle cx="${cx}" cy="${cy}" r="${ooc ? 4.8 : 3.8}" fill="${ooc ? cc.error : primary}" stroke="${cc.outline}" stroke-width="1.4"/>`
       );
     });
 
@@ -244,10 +276,10 @@ export function buildChartSvgString(params: {
     }
     const rUclY = yLower(spcResult.rangeUCL);
     const rClY = yLower(spcResult.rangeCL);
-    parts.push(`<line x1="${leftPad}" y1="${rUclY}" x2="${W - rightPad}" y2="${rUclY}" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="5 4"/>`);
-    parts.push(`<text x="${W - rightPad + 6}" y="${rUclY + 4}" fill="#f59e0b" font-family="sans-serif" font-size="10.5" font-weight="700">UCL ${Number(spcResult.rangeUCL.toPrecision(3))}</text>`);
-    parts.push(`<line x1="${leftPad}" y1="${rClY}" x2="${W - rightPad}" y2="${rClY}" stroke="#22c55e" stroke-width="1.4"/>`);
-    parts.push(`<text x="${W - rightPad + 6}" y="${rClY + 4}" fill="#22c55e" font-family="sans-serif" font-size="10.5" font-weight="700">R̄ ${Number(spcResult.rangeCL.toPrecision(3))}</text>`);
+    parts.push(`<line x1="${leftPad}" y1="${rUclY}" x2="${W - rightPad}" y2="${rUclY}" stroke="${cc.warn}" stroke-width="1.4" stroke-dasharray="5 4"/>`);
+    parts.push(`<text x="${W - rightPad + 6}" y="${rUclY + 4}" fill="${cc.warn}" font-family="sans-serif" font-size="10.5" font-weight="700">UCL ${Number(spcResult.rangeUCL.toPrecision(3))}</text>`);
+    parts.push(`<line x1="${leftPad}" y1="${rClY}" x2="${W - rightPad}" y2="${rClY}" stroke="${cc.ok}" stroke-width="1.4"/>`);
+    parts.push(`<text x="${W - rightPad + 6}" y="${rClY + 4}" fill="${cc.ok}" font-family="sans-serif" font-size="10.5" font-weight="700">R̄ ${Number(spcResult.rangeCL.toPrecision(3))}</text>`);
 
     parts.push(`<line x1="${leftPad}" y1="${lTop}" x2="${leftPad}" y2="${lBot}" stroke="${axisCol}" stroke-width="1.4"/>`);
     parts.push(`<line x1="${leftPad}" y1="${lBot}" x2="${W - rightPad}" y2="${lBot}" stroke="${axisCol}" stroke-width="1.4"/>`);
@@ -260,14 +292,14 @@ export function buildChartSvgString(params: {
       startedR = true;
     });
     if (rPathParts.length > 0) {
-      parts.push(`<path d="${rPathParts.join(' ')}" fill="none" stroke="#0d9488" stroke-width="2"/>`);
+      parts.push(`<path d="${rPathParts.join(' ')}" fill="none" stroke="${secondary}" stroke-width="2"/>`);
     }
     pts.forEach((p, i) => {
       const cx = xScale(i);
       if (p.rangeVal !== null) {
         const cy = yLower(p.rangeVal);
         parts.push(
-          `<circle cx="${cx}" cy="${cy}" r="${p.rangeViolation ? 4.8 : 3.5}" fill="${p.rangeViolation ? '#ef4444' : '#0d9488'}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.3"/>`
+          `<circle cx="${cx}" cy="${cy}" r="${p.rangeViolation ? 4.8 : 3.5}" fill="${p.rangeViolation ? cc.error : secondary}" stroke="${cc.outline}" stroke-width="1.3"/>`
         );
       }
       // Subgroup X labels (thin out if > 16 points)
@@ -335,16 +367,16 @@ export function buildChartSvgString(params: {
       .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xScale(pt.nPerGroup).toFixed(1)} ${yScale(pt.power).toFixed(1)}`)
       .join(' ');
     const areaPath = `${linePts} L ${xScale(maxN).toFixed(1)} ${yScale(0).toFixed(1)} L ${xScale(minN).toFixed(1)} ${yScale(0).toFixed(1)} Z`;
-    parts.push(`<path d="${areaPath}" fill="#0284c7" fill-opacity="0.14"/>`);
-    parts.push(`<path d="${linePts}" fill="none" stroke="#0284c7" stroke-width="2.8"/>`);
+    parts.push(`<path d="${areaPath}" fill="${primary}" fill-opacity="0.14"/>`);
+    parts.push(`<path d="${linePts}" fill="none" stroke="${primary}" stroke-width="2.8"/>`);
 
     // Target power horizontal + required n vertical crosshair
     const reqX = xScale(Math.min(maxN, powerResult.requiredNPerGroup));
     const tgtY = yScale(targetPwr);
     const achY = yScale(powerResult.achievedPower);
-    parts.push(`<line x1="${pad.left}" y1="${tgtY}" x2="${W - pad.right}" y2="${tgtY}" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="6 4"/>`);
-    parts.push(`<line x1="${reqX}" y1="${achY}" x2="${reqX}" y2="${H - pad.bottom}" stroke="#22c55e" stroke-width="1.6" stroke-dasharray="5 4"/>`);
-    parts.push(`<circle cx="${reqX}" cy="${achY}" r="6" fill="#22c55e" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="2"/>`);
+    parts.push(`<line x1="${pad.left}" y1="${tgtY}" x2="${W - pad.right}" y2="${tgtY}" stroke="${cc.ok}" stroke-width="1.5" stroke-dasharray="6 4"/>`);
+    parts.push(`<line x1="${reqX}" y1="${achY}" x2="${reqX}" y2="${H - pad.bottom}" stroke="${cc.ok}" stroke-width="1.6" stroke-dasharray="5 4"/>`);
+    parts.push(`<circle cx="${reqX}" cy="${achY}" r="6" fill="${cc.ok}" stroke="${cc.outline}" stroke-width="2"/>`);
 
     // Callout label positioned cleanly clear of the rising power curve
     const placeLeft = reqX > pad.left + plotW * 0.45;
@@ -352,7 +384,7 @@ export function buildChartSvgString(params: {
     const labelDx = placeLeft ? -12 : 12;
     const labelY = placeLeft ? Math.max(pad.top + 16, achY - 12) : Math.min(H - pad.bottom - 10, achY + 20);
     parts.push(
-      `<text x="${reqX + labelDx}" y="${labelY}" text-anchor="${labelAnchor}" fill="#22c55e" font-family="sans-serif" font-size="12.5" font-weight="700">n = ${powerResult.requiredNPerGroup} (${(powerResult.achievedPower * 100).toFixed(1)}%)</text>`
+      `<text x="${reqX + labelDx}" y="${labelY}" text-anchor="${labelAnchor}" fill="${cc.ok}" font-family="sans-serif" font-size="12.5" font-weight="700">n = ${powerResult.requiredNPerGroup} (${(powerResult.achievedPower * 100).toFixed(1)}%)</text>`
     );
 
     parts.push('</svg>');
@@ -439,7 +471,7 @@ export function buildChartSvgString(params: {
         const py = yScale(v);
         if (py < highestPtY) highestPtY = py;
         parts.push(
-          `<circle cx="${cx + offset}" cy="${py}" r="4.3" fill="${color}" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.4"/>`
+          `<circle cx="${cx + offset}" cy="${py}" r="4.3" fill="${color}" stroke="${cc.outline}" stroke-width="1.4"/>`
         );
       });
       groupTopY.push(highestPtY);
@@ -557,13 +589,13 @@ export function buildChartSvgString(params: {
       const bx1 = Math.max(pad.left, xScale(ciLo));
       const bx2 = Math.min(W - pad.right, xScale(ciHi));
       if (bx2 > bx1) {
-        parts.push(`<rect x="${bx1}" y="${pad.top}" width="${bx2 - bx1}" height="${plotH}" fill="#38bdf8" fill-opacity="0.14"/>`);
+        parts.push(`<rect x="${bx1}" y="${pad.top}" width="${bx2 - bx1}" height="${plotH}" fill="${cc.focus}" fill-opacity="0.14"/>`);
       }
     }
     const ecX = xScale(curveResult.log10Ec50);
     if (ecX >= pad.left && ecX <= W - pad.right) {
-      parts.push(`<line x1="${ecX}" y1="${pad.top}" x2="${ecX}" y2="${H - pad.bottom}" stroke="#0ea5e9" stroke-width="1.5" stroke-dasharray="5 4"/>`);
-      parts.push(`<text x="${ecX + 6}" y="${pad.top + 16}" fill="#0ea5e9" font-family="sans-serif" font-size="12" font-weight="700">${curveResult.hillSlope < 0 ? 'IC50' : 'EC50'} = ${curveResult.ec50.toPrecision(3)}</text>`);
+      parts.push(`<line x1="${ecX}" y1="${pad.top}" x2="${ecX}" y2="${H - pad.bottom}" stroke="${cc.focus}" stroke-width="1.5" stroke-dasharray="5 4"/>`);
+      parts.push(`<text x="${ecX + 6}" y="${pad.top + 16}" fill="${cc.focus}" font-family="sans-serif" font-size="12" font-weight="700">${curveResult.hillSlope < 0 ? 'IC50' : 'EC50'} = ${curveResult.ec50.toPrecision(3)}</text>`);
     }
 
     // Smooth fitted 4PL curve
@@ -575,7 +607,7 @@ export function buildChartSvgString(params: {
         curvePts.push(`${s === 0 ? 'M' : 'L'} ${xScale(t).toFixed(2)} ${yScale(yPred).toFixed(2)}`);
       }
     }
-    parts.push(`<path d="${curvePts.join(' ')}" fill="none" stroke="#0284c7" stroke-width="2.6"/>`);
+    parts.push(`<path d="${curvePts.join(' ')}" fill="none" stroke="${primary}" stroke-width="2.6"/>`);
     parts.push(`<text x="${W - pad.right}" y="22" text-anchor="end" fill="${subTextCol}" font-family="sans-serif" font-size="12">4PL Fit · R² = ${curveResult.r2.toFixed(4)} · Hill = ${curveResult.hillSlope.toFixed(2)}</text>`);
   }
 
@@ -583,7 +615,7 @@ export function buildChartSvgString(params: {
   if (mode === 'linear' && linearResult?.success) {
     const y1 = linearResult.predict(xDomMin);
     const y2 = linearResult.predict(xDomMax);
-    parts.push(`<line x1="${xScale(xDomMin)}" y1="${yScale(y1)}" x2="${xScale(xDomMax)}" y2="${yScale(y2)}" stroke="#0284c7" stroke-width="2.5"/>`);
+    parts.push(`<line x1="${xScale(xDomMin)}" y1="${yScale(y1)}" x2="${xScale(xDomMax)}" y2="${yScale(y2)}" stroke="${primary}" stroke-width="2.5"/>`);
     parts.push(`<text x="${W - pad.right}" y="22" text-anchor="end" fill="${subTextCol}" font-family="sans-serif" font-size="12">y = ${linearResult.slope.toPrecision(4)}x + ${linearResult.intercept.toPrecision(3)} · R² = ${linearResult.r2.toFixed(4)}</text>`);
   }
 
@@ -598,16 +630,16 @@ export function buildChartSvgString(params: {
       parts.push(`<line x1="${px - 5}" y1="${yScale(m + sd)}" x2="${px + 5}" y2="${yScale(m + sd)}" stroke="${textCol}" stroke-width="1.5"/>`);
       parts.push(`<line x1="${px - 5}" y1="${yScale(m - sd)}" x2="${px + 5}" y2="${yScale(m - sd)}" stroke="${textCol}" stroke-width="1.5"/>`);
     }
-    parts.push(`<circle cx="${px}" cy="${py}" r="4.8" fill="#7c3aed" stroke="${publicationWhite ? '#ffffff' : '#262a3e'}" stroke-width="1.5"/>`);
+    parts.push(`<circle cx="${px}" cy="${py}" r="4.8" fill="${secondary}" stroke="${cc.outline}" stroke-width="1.5"/>`);
   });
 
   // Interpolated unknown sample crosshair
   if (interpolatedPoint && Number.isFinite(interpolatedPoint.x) && (!isLogX || interpolatedPoint.x > 0)) {
     const ix = xScale(tx(interpolatedPoint.x));
     const iy = yScale(interpolatedPoint.y);
-    parts.push(`<line x1="${pad.left}" y1="${iy}" x2="${ix}" y2="${iy}" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="4 3"/>`);
-    parts.push(`<line x1="${ix}" y1="${iy}" x2="${ix}" y2="${H - pad.bottom}" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="4 3"/>`);
-    parts.push(`<circle cx="${ix}" cy="${iy}" r="6" fill="#22c55e" stroke="#ffffff" stroke-width="1.8"/>`);
+    parts.push(`<line x1="${pad.left}" y1="${iy}" x2="${ix}" y2="${iy}" stroke="${cc.ok}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+    parts.push(`<line x1="${ix}" y1="${iy}" x2="${ix}" y2="${H - pad.bottom}" stroke="${cc.ok}" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+    parts.push(`<circle cx="${ix}" cy="${iy}" r="6" fill="${cc.ok}" stroke="${cc.outline}" stroke-width="1.8"/>`);
   }
 
   parts.push('</svg>');

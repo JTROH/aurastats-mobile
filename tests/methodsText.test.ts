@@ -36,6 +36,14 @@ describe('Standard Curve', () => {
     expect(t.results).toMatch(/^Slope \S+ \(95% CI \S+ to \S+\), intercept \S+, R² = \S+, n = 14\. Recovery of the standards ranged from \S+% to \S+%\.$/);
   });
 
+  it('the recovery range uses the same numbers as the %Recovery table', () => {
+    const p = preset('preset_bca_linear');
+    const pcts = runAnalysis(p).linear!.recovery!.flatMap((r) => (r.recoveryPct === null ? [] : [r.recoveryPct]));
+    const lo = Math.min(...pcts).toFixed(1);
+    const hi = Math.max(...pcts).toFixed(1);
+    expect(text(p)!.results).toContain(`Recovery of the standards ranged from ${lo}% to ${hi}%.`);
+  });
+
   it('one reading per standard: the points are the standards', () => {
     const p = preset('preset_bca_linear');
     const t = text({ ...p, columns: p.columns.slice(0, 2) })!;

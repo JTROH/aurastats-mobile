@@ -18,6 +18,9 @@ export interface SvgTheme {
   subTextCol: string;
   publicationWhite: boolean;
   palette: string[];
+  outline: string; // 1px ring around each point
+  warn: string;
+  error: string;
   esc: (s: string) => string;
 }
 
@@ -91,7 +94,7 @@ export function buildTwoWaySvg(r: TwoWayResult | null, t: SvgTheme): string {
       if (Number.isFinite(c.sd) && c.sd > 0) {
         parts.push(`<line x1="${x}" y1="${yScale(c.mean + c.sd)}" x2="${x}" y2="${yScale(c.mean - c.sd)}" stroke="${color}" stroke-width="1.5"/>`);
       }
-      parts.push(`<circle cx="${x}" cy="${yScale(c.mean)}" r="4.6" fill="${color}" stroke="${t.publicationWhite ? '#fff' : '#262a3e'}" stroke-width="1.3"/>`);
+      parts.push(`<circle cx="${x}" cy="${yScale(c.mean)}" r="4.6" fill="${color}" stroke="${t.outline}" stroke-width="1.3"/>`);
     });
     const ly = pad.top + 14 + i * 18;
     parts.push(`<line x1="${t.W - pad.right + 14}" y1="${ly - 4}" x2="${t.W - pad.right + 32}" y2="${ly - 4}" stroke="${color}" stroke-width="2.4"/>`);
@@ -181,8 +184,8 @@ export function buildDoeSvg(r: DoeResult | null, t: SvgTheme): string {
     parts.push(`<text x="${x + 4}" y="${t.H - pad.bottom - 6}" fill="${color}" font-family="sans-serif" font-size="11" font-weight="700">${label}</text>`);
   };
   if (r.method === 'lenth') {
-    ref(r.me, 'ME', '#f59e0b');
-    ref(r.sme, 'SME', '#ef4444');
+    ref(r.me, 'ME', t.warn);
+    ref(r.sme, 'SME', t.error);
   }
   parts.push(
     `<text x="${t.W - pad.right}" y="22" text-anchor="end" fill="${t.subTextCol}" font-family="sans-serif" font-size="12">|Effect| (high − low) · ${r.method === 'lenth' ? "Lenth's PSE" : `residual error, ${r.dfResidual} df`}</text>`
