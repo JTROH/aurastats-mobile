@@ -55,7 +55,7 @@ export const SETTING_LABELS: Record<string, string> = {
   'groupOptions.design': 'Design',
   'groupOptions.comparison': 'Comparisons',
   'groupOptions.transform': 'Scale',
-  'groupOptions.techReps': 'Technical replicates per sample',
+  'groupOptions.techReps': 'Wells per biological sample',
   'groupOptions.tostMargin': 'Equivalence margin',
   'groupOptions.alpha': 'α',
   'curveOptions.model': 'Curve model',

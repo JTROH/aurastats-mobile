@@ -6,6 +6,9 @@
  *   localStorage. localStorage is kept as a fast synchronous mirror for start-up.
  * - Web: localStorage only. If the quota is exceeded the caller is told, rather than
  *   scanned images being dropped silently.
+ * - Scanner secrets (Gemini key, proxy token): on native they live in the Keychain /
+ *   Android Keystore (see secureStore.ts), never in localStorage. On the web they stay
+ *   in localStorage, because a browser has no secure store.
  */
 
 import { Capacitor } from '@capacitor/core';
@@ -15,6 +18,7 @@ import { DEFAULT_POWER_CONFIG } from '../core/power';
 import { ensureLog, makeEvent } from '../core/stepLog';
 import type { AnalysisMode, DataColumn, ExperimentProject } from '../core/types';
 import { DEFAULT_OCR_SETTINGS, type OcrSettings } from '../ocr/types';
+import { defaultSecretBackend, type SecretBackend } from './secureStore';
 
 const PROJECTS_KEY = 'aurastats_bench_projects_v1';
 const SETTINGS_KEY = 'aurastats_bench_ocr_settings_v1';
@@ -331,21 +335,85 @@ export async function saveProjects(projects: ExperimentProject[]): Promise<SaveO
   }
 }
 
-export function loadOcrSettings(): OcrSettings {
+/** Settings fields that are secrets: kept in the secure store on native */
+export const SECRET_FIELDS = ['geminiApiKey', 'proxyToken'] as const;
+type SecretField = (typeof SECRET_FIELDS)[number];
+export type OcrSecrets = Pick<OcrSettings, SecretField>;
+const secretKey = (field: SecretField) => `aurastats_ocr_${field}`;
+
+function readStoredSettings(): Partial<OcrSettings> {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_OCR_SETTINGS };
-    return { ...DEFAULT_OCR_SETTINGS, ...(JSON.parse(raw) as Partial<OcrSettings>) };
+    return raw ? (JSON.parse(raw) as Partial<OcrSettings>) : {};
   } catch {
-    return { ...DEFAULT_OCR_SETTINGS };
+    return {};
   }
 }
 
-export function saveOcrSettings(settings: OcrSettings): void {
+function writeStoredSettings(settings: Partial<OcrSettings>): void {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // Ignore storage error
+  }
+}
+
+/**
+ * Synchronous start-up load. On native the secret fields come back empty here:
+ * call loadOcrSecrets() to fill them from the secure store.
+ */
+export function loadOcrSettings(backend: SecretBackend | null = defaultSecretBackend()): OcrSettings {
+  const merged = { ...DEFAULT_OCR_SETTINGS, ...readStoredSettings() };
+  if (backend) for (const f of SECRET_FIELDS) merged[f] = '';
+  return merged;
+}
+
+/**
+ * Native only: read the secrets from the secure store. A secret that an older version
+ * left in localStorage is moved into the secure store and removed from localStorage.
+ * Returns null on the web (the secrets are already in loadOcrSettings()).
+ */
+export async function loadOcrSecrets(
+  backend: SecretBackend | null = defaultSecretBackend()
+): Promise<OcrSecrets | null> {
+  if (!backend) return null;
+  const stored = readStoredSettings();
+  const out: OcrSecrets = { geminiApiKey: '', proxyToken: '' };
+  let moved = false;
+  for (const f of SECRET_FIELDS) {
+    const legacy = typeof stored[f] === 'string' ? (stored[f] as string) : '';
+    if (legacy) {
+      await backend.set({ key: secretKey(f), value: legacy });
+      out[f] = legacy;
+      moved = true;
+    } else {
+      out[f] = (await backend.get({ key: secretKey(f) })).value ?? '';
+    }
+  }
+  if (moved) {
+    const clean = { ...stored };
+    for (const f of SECRET_FIELDS) delete clean[f];
+    writeStoredSettings(clean);
+  }
+  return out;
+}
+
+/** Save settings. On native the secrets go to the secure store and never to localStorage. */
+export async function saveOcrSettings(
+  settings: OcrSettings,
+  backend: SecretBackend | null = defaultSecretBackend()
+): Promise<void> {
+  if (!backend) {
+    writeStoredSettings(settings);
+    return;
+  }
+  const plain: Partial<OcrSettings> = { ...settings };
+  for (const f of SECRET_FIELDS) delete plain[f];
+  writeStoredSettings(plain);
+  for (const f of SECRET_FIELDS) {
+    const value = settings[f].trim();
+    if (value) await backend.set({ key: secretKey(f), value });
+    else await backend.remove({ key: secretKey(f) });
   }
 }
 

@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { Cloud, Moon, ShieldCheck, Sun, X } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import type { OcrSettings } from '../ocr/types';
+
+const SECRET_STORAGE_NOTE = Capacitor.isNativePlatform()
+  ? `The key and the proxy token are kept in the ${Capacitor.getPlatform() === 'ios' ? 'iPhone Keychain' : 'Android Keystore'}, on this device only.`
+  : "On the web, the key and the proxy token are kept in this browser's storage. Use a key you can revoke, with a spending limit.";
 
 interface SettingsModalProps {
   theme: 'dark' | 'light';
@@ -147,7 +152,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <label>
                 <div className="metric-label" style={{ marginBottom: 4 }}>
-                  OR Lab / Personal Gemini API Key (Stored locally on device only)
+                  OR Lab / Personal Gemini API Key
                 </div>
                 <input
                   className="text-input"
@@ -158,6 +163,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) => setDraft({ ...draft, geminiApiKey: e.target.value })}
                 />
               </label>
+
+              <div className="helper-text">{SECRET_STORAGE_NOTE}</div>
 
               <label>
                 <div className="metric-label" style={{ marginBottom: 4 }}>
