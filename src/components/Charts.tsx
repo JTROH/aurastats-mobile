@@ -598,7 +598,7 @@ export function buildChartSvgString(params: {
       parts.push(`<text x="${ecX + 6}" y="${pad.top + 16}" fill="${cc.focus}" font-family="sans-serif" font-size="12" font-weight="700">${curveResult.hillSlope < 0 ? 'IC50' : 'EC50'} = ${curveResult.ec50.toPrecision(3)}</text>`);
     }
 
-    // Smooth fitted 4PL curve
+    // Smooth fitted 4PL / 5PL curve
     const curvePts: string[] = [];
     for (let s = 0; s <= 120; s++) {
       const t = xDomMin + ((xDomMax - xDomMin) * s) / 120;
@@ -608,7 +608,7 @@ export function buildChartSvgString(params: {
       }
     }
     parts.push(`<path d="${curvePts.join(' ')}" fill="none" stroke="${primary}" stroke-width="2.6"/>`);
-    parts.push(`<text x="${W - pad.right}" y="22" text-anchor="end" fill="${subTextCol}" font-family="sans-serif" font-size="12">4PL Fit · R² = ${curveResult.r2.toFixed(4)} · Hill = ${curveResult.hillSlope.toFixed(2)}</text>`);
+    parts.push(`<text x="${W - pad.right}" y="22" text-anchor="end" fill="${subTextCol}" font-family="sans-serif" font-size="12">${curveResult.model ?? '4PL'} Fit · R² = ${curveResult.r2.toFixed(4)} · Hill = ${curveResult.hillSlope.toFixed(2)}</text>`);
   }
 
   // Linear OLS line
