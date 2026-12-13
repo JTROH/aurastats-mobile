@@ -19,6 +19,7 @@ import { DEFAULT_OCR_SETTINGS, type OcrSettings } from '../ocr/types';
 const PROJECTS_KEY = 'aurastats_bench_projects_v1';
 const SETTINGS_KEY = 'aurastats_bench_ocr_settings_v1';
 const PRESETS_SEEN_KEY = 'aurastats_presets_seen_v1';
+const THEME_KEY = 'aurastats_theme_v1';
 const NATIVE_FILE = 'aurastats/projects.json';
 
 function buildColumns(headers: string[], valuesByCol: string[][], minRows = 8): DataColumn[] {
@@ -345,5 +346,24 @@ export function saveOcrSettings(settings: OcrSettings): void {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // Ignore storage error
+  }
+}
+
+export type ThemeName = 'dark' | 'light';
+
+/** The light/dark choice. Dark when nothing is saved yet or storage cannot be read. */
+export function loadTheme(): ThemeName {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+export function saveTheme(theme: ThemeName): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Ignore storage error: the theme then lasts for this session only
   }
 }

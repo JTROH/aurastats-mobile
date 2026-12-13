@@ -39,9 +39,12 @@ import {
   loadOcrSettings,
   loadProjects,
   loadProjectsDurable,
+  loadTheme,
   mergeNewPresets,
   saveOcrSettings,
   saveProjects,
+  saveTheme,
+  type ThemeName,
 } from './storage/projectStore';
 
 type MobileTab = 'data' | 'results' | 'code' | 'projects';
@@ -64,7 +67,7 @@ export const App: React.FC = () => {
   const [projects, setProjects] = useState<ExperimentProject[]>(initialProjects.current);
   const [activeId, setActiveId] = useState<string>(initialProjects.current[0]?.id ?? '');
   const [mobileTab, setMobileTab] = useState<MobileTab>('data');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<ThemeName>(() => loadTheme());
   const [ocrSettings, setOcrSettings] = useState<OcrSettings>(() => loadOcrSettings());
 
   const [showScanModal, setShowScanModal] = useState(false);
@@ -89,6 +92,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    saveTheme(theme);
   }, [theme]);
 
   // Native: recover from the durable file if it is newer than the WebView mirror

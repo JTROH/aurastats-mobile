@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { AnalysisMode, ExperimentProject } from '../core/types';
 
@@ -30,6 +30,9 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onDelete,
   onClose,
 }) => {
+  // Delete needs a second tap: the first tap asks, the second removes the project
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Saved Lab Experiments">
       <div className="modal-sheet" style={{ maxWidth: 600 }}>
@@ -87,7 +90,8 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 10,
-                    flexWrap: 'nowrap',
+                    // While asking to confirm a delete, the buttons drop to their own line
+                    flexWrap: pendingDeleteId === p.id ? 'wrap' : 'nowrap',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
@@ -124,7 +128,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  {projects.length > 1 && (
+                  {projects.length > 1 && pendingDeleteId !== p.id && (
                     <button
                       className="btn btn-icon btn-danger"
                       style={{ flexShrink: 0 }}
@@ -132,11 +136,40 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                       aria-label={`Delete ${p.title}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDelete(p.id);
+                        setPendingDeleteId(p.id);
                       }}
                     >
                       <Trash2 size={14} />
                     </button>
+                  )}
+                  {projects.length > 1 && pendingDeleteId === p.id && (
+                    <div
+                      role="group"
+                      aria-label={`Confirm delete of ${p.title}`}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, width: '100%' }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span className="helper-text" style={{ whiteSpace: 'nowrap' }}>
+                        Delete? No undo.
+                      </span>
+                      <button
+                        className="btn btn-danger"
+                        aria-label={`Yes, delete ${p.title}`}
+                        onClick={() => {
+                          setPendingDeleteId(null);
+                          onDelete(p.id);
+                        }}
+                      >
+                        Delete
+                      </button>
+                      <button
+                        className="btn"
+                        aria-label="Keep project"
+                        onClick={() => setPendingDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
