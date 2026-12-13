@@ -22,6 +22,7 @@ import { PowerPlannerPanel } from './components/PowerPlannerPanel';
 import { PlanLockCard } from './components/PlanLockCard';
 import { planEventDetail, type LockedPlan } from './core/planLock';
 import { ProjectsModal } from './components/ProjectsModal';
+import { UndoBar } from './components/UndoBar';
 import { ReceiptPanel } from './components/ReceiptPanel';
 import { MethodsCard, ResultsPanel } from './components/ResultsPanel';
 import { ScanModal } from './components/ScanModal';
@@ -47,6 +48,9 @@ import {
   saveTheme,
   type ThemeName,
 } from './storage/projectStore';
+
+/** How long a deleted project can be brought back */
+const UNDO_DELETE_MS = 10_000;
 
 type MobileTab = 'data' | 'results' | 'code' | 'projects';
 
@@ -78,6 +82,12 @@ export const App: React.FC = () => {
     null
   );
   const [toast, setToast] = useState<string | null>(null);
+  // The last deleted project can be brought back for a few seconds
+  const [lastDeleted, setLastDeleted] = useState<{ project: ExperimentProject; index: number; wasActive: boolean } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+  }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const modeStripRef = useRef<HTMLElement | null>(null);
 
@@ -319,11 +329,27 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteProject = (id: string) => {
-    setProjects((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      if (id === activeId && next[0]) setActiveId(next[0].id);
-      return next;
-    });
+    const index = projects.findIndex((p) => p.id === id);
+    if (index < 0) return;
+    const project = projects[index];
+    const remaining = projects.filter((p) => p.id !== id);
+    const wasActive = id === activeProject?.id;
+    setProjects(remaining);
+    if (wasActive && remaining[0]) setActiveId(remaining[0].id);
+    setLastDeleted({ project, index, wasActive });
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setLastDeleted(null), UNDO_DELETE_MS);
+  };
+
+  const handleUndoDelete = () => {
+    if (!lastDeleted) return;
+    const { project, index, wasActive } = lastDeleted;
+    setProjects((prev) =>
+      prev.some((p) => p.id === project.id) ? prev : [...prev.slice(0, index), project, ...prev.slice(index)]
+    );
+    if (wasActive) setActiveId(project.id);
+    setLastDeleted(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
   };
 
   const handleSaveOcrSettings = (next: OcrSettings) => {
@@ -411,6 +437,13 @@ export const App: React.FC = () => {
 
       {/* Main Content: Single-tab on phones, adaptive split-view on tablets/desktops */}
       <main className="main-scroll">
+        {lastDeleted && !showProjectsModal && (
+          <UndoBar
+            title={lastDeleted.project.title}
+            onUndo={handleUndoDelete}
+            style={{ position: 'sticky', top: 0, zIndex: 16, marginBottom: 12 }}
+          />
+        )}
         {toast && (
           <div
             className="guardrail-item pass"
@@ -667,6 +700,8 @@ export const App: React.FC = () => {
           }}
           onCreateNew={handleCreateProject}
           onDelete={handleDeleteProject}
+          lastDeletedTitle={lastDeleted?.project.title ?? null}
+          onUndoDelete={handleUndoDelete}
           onClose={() => setShowProjectsModal(false)}
         />
       )}

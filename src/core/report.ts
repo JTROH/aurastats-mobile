@@ -5,6 +5,7 @@
  */
 
 import { factorLabels } from './doe';
+import { ciPct, safeAlpha } from './hypothesis';
 import { afterLookSentence, planSentences } from './planLock';
 import type { AnalysisBundle } from './pipeline';
 import { DEFAULT_GROUP_OPTIONS, type ExperimentProject } from './types';
@@ -30,7 +31,8 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
       const r = b.group;
       const res = r?.result;
       if (!r || !res) return null;
-      const o = { ...DEFAULT_GROUP_OPTIONS, ...(p.groupOptions ?? {}) };
+      const og = { ...DEFAULT_GROUP_OPTIONS, ...(p.groupOptions ?? {}) };
+      const o = { ...og, alpha: safeAlpha(og.alpha) };
       const isLog = o.transform === 'log10';
       const unit =
         o.techReps > 1
@@ -50,15 +52,15 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
       } else if (r.groupNames.length === 2 && (res.meanDiff !== undefined || res.ratio !== undefined)) {
         const eff =
           isLog && res.ratio !== undefined
-            ? `the ratio ${r.groupNames[0]}/${r.groupNames[1]} was ${sig(res.ratio)} (${Math.round((res.ciLevel ?? 0.95) * 100)}% CI ${sig(res.ratioCI?.[0])} to ${sig(res.ratioCI?.[1])})`
-            : `the difference ${r.groupNames[0]} − ${r.groupNames[1]} was ${sig(res.meanDiff)} (${Math.round((res.ciLevel ?? 0.95) * 100)}% CI ${sig(res.ci95Lower)} to ${sig(res.ci95Upper)})`;
+            ? `the ratio ${r.groupNames[0]}/${r.groupNames[1]} was ${sig(res.ratio)} (${ciPct(res.ciLevel ?? 0.95)}% CI ${sig(res.ratioCI?.[0])} to ${sig(res.ratioCI?.[1])})`
+            : `the difference ${r.groupNames[0]} − ${r.groupNames[1]} was ${sig(res.meanDiff)} (${ciPct(res.ciLevel ?? 0.95)}% CI ${sig(res.ci95Lower)} to ${sig(res.ci95Upper)})`;
         results = `${n}: ${eff}; ${res.message}${res.effectSizeName ? `, ${res.effectSizeName} = ${sig(res.effectSize)}` : ''}.`;
       } else {
         const ph = (res.postHoc ?? [])
           .map((x) =>
             isLog && x.ratio !== undefined
-              ? `${x.groupA} vs ${x.groupB}: ratio ${sig(x.ratio)} (95% CI ${sig(x.ratioCI?.[0])} to ${sig(x.ratioCI?.[1])}), adjusted ${pTxt(x.adjustedPValue)}`
-              : `${x.groupA} vs ${x.groupB}: ${x.ciLower !== undefined ? `difference ${sig(x.diff)} (95% CI ${sig(x.ciLower)} to ${sig(x.ciUpper)}), ` : ''}adjusted ${pTxt(x.adjustedPValue)}`
+              ? `${x.groupA} vs ${x.groupB}: ratio ${sig(x.ratio)} (${ciPct(1 - o.alpha)}% CI ${sig(x.ratioCI?.[0])} to ${sig(x.ratioCI?.[1])}), adjusted ${pTxt(x.adjustedPValue)}`
+              : `${x.groupA} vs ${x.groupB}: ${x.ciLower !== undefined ? `difference ${sig(x.diff)} (${ciPct(1 - o.alpha)}% CI ${sig(x.ciLower)} to ${sig(x.ciUpper)}), ` : ''}adjusted ${pTxt(x.adjustedPValue)}`
           )
           .join('; ');
         results = `${n}. ${res.testName}: ${res.message}${res.effectSizeName ? `, ${res.effectSizeName} = ${sig(res.effectSize)}` : ''}.${ph ? ` Pairwise: ${ph}.` : ''}`;
