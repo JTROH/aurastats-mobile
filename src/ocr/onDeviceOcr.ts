@@ -66,6 +66,22 @@ export async function preprocessImageForOcr(
   };
 }
 
+/**
+ * Where the OCR engine files are. scripts/copy-ocr-assets.mjs copies them into
+ * public/tesseract/ at build time, so the app ships them and the scan needs no
+ * network, not even the first time. The paths are absolute because the worker
+ * resolves them, and they follow the page, so they work on GitHub Pages under
+ * /aurastats-mobile/ and in the iOS and Android WebViews.
+ */
+export function localOcrEnginePaths(baseUri: string = document.baseURI) {
+  const root = new URL('tesseract/', baseUri).href;
+  return {
+    workerPath: `${root}worker.min.js`,
+    corePath: `${root}core`,
+    langPath: `${root}lang`,
+  };
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -91,13 +107,33 @@ export async function runOnDeviceTableOcr(
   );
 
   onProgress?.(25, 'Initializing offline OCR engine…');
-  const worker = await createWorker('eng', 1, {
-    logger: (m) => {
-      if (m.status === 'recognizing text') {
-        onProgress?.(25 + Math.round(m.progress * 65), 'Reading table cells offline…');
-      }
-    },
+  // Tesseract.js never settles createWorker() when the engine fails to load
+  // (it only calls errorHandler), so race it against that error. Without this
+  // the scan would hang on "Initializing…" with no message.
+  let engineFailed: (err: Error) => void = () => {};
+  const engineFailure = new Promise<never>((_, reject) => {
+    engineFailed = reject;
   });
+  engineFailure.catch(() => {}); // later errors also reject recognize(), so ignore them here
+  const worker = await Promise.race([
+    createWorker('eng', 1, {
+      ...localOcrEnginePaths(),
+      // Load the worker straight from its same-origin URL (no blob: wrapper),
+      // which also works on the capacitor:// scheme on iOS
+      workerBlobURL: false,
+      // The data ships unpacked (see scripts/copy-ocr-assets.mjs)
+      gzip: false,
+      // The data is already inside the app, so do not keep a 2nd copy in IndexedDB
+      cacheMethod: 'none',
+      errorHandler: (e) => engineFailed(new Error(`The on-device OCR engine could not start: ${String(e)}`)),
+      logger: (m) => {
+        if (m.status === 'recognizing text') {
+          onProgress?.(25 + Math.round(m.progress * 65), 'Reading table cells offline…');
+        }
+      },
+    }),
+    engineFailure,
+  ]);
 
   try {
     const res = await worker.recognize(processedDataUrl, {}, { blocks: true });

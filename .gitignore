@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# OCR engine, copied from node_modules by scripts/copy-ocr-assets.mjs
+public/tesseract/
 *.tsbuildinfo
 .DS_Store
 android/.gradle/
