@@ -102,8 +102,9 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
       const fit = quad
         ? `Quadratic term ${sig(r.quadCoef)}, linear term ${sig(r.slope)}, intercept ${sig(r.intercept)}`
         : `Slope ${sig(r.slope)} (95% CI ${sig(r.slopeCI95[0])} to ${sig(r.slopeCI95[1])}), intercept ${sig(r.intercept)}`;
+      // One decimal, the same as the %Recovery column in the results table
       const pcts = rec.map((x) => x.recoveryPct as number);
-      const recTxt = pcts.length ? ` Recovery of the standards ranged from ${sig(Math.min(...pcts))}% to ${sig(Math.max(...pcts))}%.` : '';
+      const recTxt = pcts.length ? ` Recovery of the standards ranged from ${Math.min(...pcts).toFixed(1)}% to ${Math.max(...pcts).toFixed(1)}%.` : '';
       return { methods, results: `${fit}, R² = ${sig(r.r2, 4)}, n = ${r.n}.${recTxt}` };
     }
     case 'doe': {
