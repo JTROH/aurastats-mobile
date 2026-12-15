@@ -5,6 +5,7 @@ import {
   Code2,
   Compass,
   Dna,
+  Ellipsis,
   FileSpreadsheet,
   FlaskConical,
   FolderOpen,
@@ -21,6 +22,7 @@ import { AdvisorFlow } from './components/AdvisorFlow';
 import { CodeExportPanel } from './components/CodeExportPanel';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
+import { MoreTools } from './components/MoreTools';
 import { PlanLockCard } from './components/PlanLockCard';
 import { planEventDetail, type LockedPlan } from './core/planLock';
 import { ProjectsModal } from './components/ProjectsModal';
@@ -31,6 +33,7 @@ import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StepLogCard } from './components/StepLogCard';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
+import { stripModes } from './core/modeMenu';
 import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
 import { applyPatchWithLog, hasFirstLook, makeEvent, markFirstLook, sha256Hex } from './core/stepLog';
@@ -56,9 +59,9 @@ import {
 /** How long a deleted project can be brought back */
 const UNDO_DELETE_MS = 10_000;
 
-type MobileTab = 'data' | 'results' | 'code' | 'projects';
+type MobileTab = 'data' | 'results' | 'code' | 'more';
 
-/** Bench workflows first; engineering tools (SPC) last */
+/** Name and icon of every mode; core/modeMenu.ts says which are in the top row and which are under "More" */
 const MODES: { mode: AnalysisMode; label: string; Icon: React.ComponentType<{ size?: number }> }[] = [
   { mode: 'group', label: 'Compare Groups', Icon: BarChart3 },
   { mode: 'twoway', label: 'Two-Factor (2-way ANOVA)', Icon: Grid3x3 },
@@ -70,12 +73,19 @@ const MODES: { mode: AnalysisMode; label: string; Icon: React.ComponentType<{ si
   { mode: 'spc', label: 'SPC & Cpk', Icon: Gauge },
 ];
 
+/** Tablet / desktop layout (the same width as in styles.css) */
+const isWide = () => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 960px)').matches === true;
+
 export const App: React.FC = () => {
   const initialProjects = useRef<ExperimentProject[] | null>(null);
   if (initialProjects.current === null) initialProjects.current = loadProjects();
   const [projects, setProjects] = useState<ExperimentProject[]>(initialProjects.current);
   const [activeId, setActiveId] = useState<string>(initialProjects.current[0]?.id ?? '');
   const [mobileTab, setMobileTab] = useState<MobileTab>('data');
+  // Wide screens: the "More" section at the bottom is open
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const [theme, setTheme] = useState<ThemeName>(() => loadTheme());
   const [ocrSettings, setOcrSettings] = useState<OcrSettings>(() => loadOcrSettings());
 
@@ -198,7 +208,9 @@ export const App: React.FC = () => {
   const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
   // The plan lock form counts as a modal: filling it in is not looking at the results
   const [planFormOpen, setPlanFormOpen] = useState(false);
-  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || showAdvisor || planFormOpen;
+  // … but only while it is on screen: a form left open under "More" must not stop the timer
+  const planFormShown = planFormOpen && (isWide() ? moreOpen : mobileTab === 'more');
+  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || showAdvisor || planFormShown;
   useEffect(() => {
     if (!activeProject) return;
     const ok = canStartFirstLook({
@@ -218,10 +230,9 @@ export const App: React.FC = () => {
     if (!ok) return;
     const id = activeProject.id;
     const detail = firstLookDetail(activeProject.mode, bundle);
-    const wide = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 960px)').matches === true;
     const t = setTimeout(() => {
       setProjects((prev) => prev.map((p) => (p.id === id ? markFirstLook(p, Date.now(), detail) : p)));
-    }, firstLookDelay(wide));
+    }, firstLookDelay(isWide()));
     return () => clearTimeout(t);
   }, [activeProject, bundle, resultValid, resultsVisible, gridFocused, modalOpen, pageHidden]);
 
@@ -345,6 +356,20 @@ export const App: React.FC = () => {
     showToast(`Created "${proj.title}". Enter your data in the table.`);
   };
 
+  const pickMode = (mode: AnalysisMode) => {
+    updateActiveProject(
+      mode === 'power' ? { mode, powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG } } : { mode }
+    );
+    setInterpolatedPoint(null);
+  };
+
+  /** "More": its own tab on phones, a section at the bottom on wide screens */
+  const openMore = () => {
+    setMobileTab('more');
+    setMoreOpen(true);
+    setTimeout(() => moreRef.current?.scrollIntoView({ block: 'start' }), 0);
+  };
+
   const openAdvisor = () => {
     setShowProjectsModal(false);
     setShowAdvisor(true);
@@ -442,26 +467,25 @@ export const App: React.FC = () => {
         <button className="mode-pill advisor-pill" onClick={openAdvisor} title="Not sure? Plan it: answer a few questions and get a recommended analysis">
           <Compass size={14} /> Not sure? Plan it
         </button>
-        {MODES.map(({ mode, label, Icon }) => (
+        {MODES.filter(({ mode }) => stripModes(activeProject.mode).includes(mode)).map(({ mode, label, Icon }) => (
           <button
             key={mode}
             className={`mode-pill ${activeProject.mode === mode ? 'active' : ''}`}
             onClick={() => {
-              updateActiveProject(
-                mode === 'power'
-                  ? { mode, powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG } }
-                  : { mode }
-              );
-              setInterpolatedPoint(null);
+              pickMode(mode);
+              if (mobileTab === 'more') setMobileTab('data');
             }}
           >
             <Icon size={14} /> {label}
           </button>
         ))}
+        <button className="mode-pill" onClick={openMore} title="Factorial Screen, SPC & Cpk, plan lock, step log, receipt">
+          <Ellipsis size={14} /> More
+        </button>
       </nav>
 
       {/* Main Content: Single-tab on phones, adaptive split-view on tablets/desktops */}
-      <main className="main-scroll">
+      <main ref={mainRef} className="main-scroll">
         {lastDeleted && !showProjectsModal && (
           <UndoBar
             title={lastDeleted.project.title}
@@ -486,7 +510,8 @@ export const App: React.FC = () => {
                 .desktop-only-col { display: none; }
               }
             `}</style>
-            <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} onFormOpenChange={setPlanFormOpen} />
+            {/* A locked plan stays in sight; locking one is under "More" */}
+            {activeProject.plan && <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} />}
             {activeProject.mode === 'power' ? (
               <PowerPlannerPanel
                 pilots={pilots}
@@ -622,7 +647,6 @@ export const App: React.FC = () => {
                 }
               `}</style>
               <CodeExportPanel project={activeProject} bundle={bundle} />
-              <ReceiptPanel project={activeProject} onExported={logExport} />
             </div>
           </section>
 
@@ -649,17 +673,35 @@ export const App: React.FC = () => {
 
             {/* The sample-size planner has its own protocol text card; the same text goes into the receipt */}
             {activeProject.mode !== 'power' && <MethodsCard project={activeProject} bundle={bundle} />}
-
-            <StepLogCard project={activeProject} />
           </section>
 
           {/* Mobile-only Code/Export Tab */}
           {mobileTab === 'code' && (
             <section className="mobile-only">
               <CodeExportPanel project={activeProject} bundle={bundle} />
-              <ReceiptPanel project={activeProject} onExported={logExport} />
             </section>
           )}
+
+          {/* Less-used parts: the "More" tab on phones, a folded section at the bottom on wide screens */}
+          <section ref={moreRef} className={`more-section ${mobileTab === 'more' ? '' : 'desktop-only-col'}`} aria-label="More">
+            <MoreTools
+              open={moreOpen}
+              onToggle={() => setMoreOpen((v) => !v)}
+              activeMode={activeProject.mode}
+              onPickMode={(m) => {
+                pickMode(m);
+                setMobileTab('data');
+                mainRef.current?.scrollTo({ top: 0 });
+              }}
+              planLocked={!!activeProject.plan}
+            >
+              {!activeProject.plan && (
+                <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} onFormOpenChange={setPlanFormOpen} />
+              )}
+              <StepLogCard project={activeProject} />
+              <ReceiptPanel project={activeProject} onExported={logExport} />
+            </MoreTools>
+          </section>
         </div>
       </main>
 
@@ -670,21 +712,21 @@ export const App: React.FC = () => {
           onClick={() => setMobileTab('data')}
         >
           <Table2 size={19} />
-          <span>Data &amp; Scan</span>
+          <span>Data</span>
         </button>
         <button
           className={`bottom-tab ${mobileTab === 'results' ? 'active' : ''}`}
           onClick={() => setMobileTab('results')}
         >
           <BarChart3 size={19} />
-          <span>Results &amp; Plot</span>
+          <span>Results</span>
         </button>
         <button
           className={`bottom-tab ${mobileTab === 'code' ? 'active' : ''}`}
           onClick={() => setMobileTab('code')}
         >
           <Code2 size={19} />
-          <span>Code &amp; CSV</span>
+          <span>Code</span>
         </button>
         <button
           className="bottom-tab"
@@ -692,6 +734,13 @@ export const App: React.FC = () => {
         >
           <FolderOpen size={19} />
           <span>Projects</span>
+        </button>
+        <button
+          className={`bottom-tab ${mobileTab === 'more' ? 'active' : ''}`}
+          onClick={() => setMobileTab('more')}
+        >
+          <Ellipsis size={19} />
+          <span>More</span>
         </button>
       </nav>
 

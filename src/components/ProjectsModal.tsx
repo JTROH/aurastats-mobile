@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Compass, FolderOpen, Plus, Trash2, X } from 'lucide-react';
+import { Compass, Ellipsis, FolderOpen, Plus, Trash2, X } from 'lucide-react';
+import { MAIN_MODES, MORE_MODES } from '../core/modeMenu';
 import type { AnalysisMode, ExperimentProject } from '../core/types';
 import { UndoBar } from './UndoBar';
 
@@ -12,6 +13,18 @@ const MODE_NAME: Record<AnalysisMode, string> = {
   doe: 'Factorial Screen',
   power: 'Power & Sample Size',
   spc: 'SPC & Capability',
+};
+
+/** Short names for the "new project" buttons */
+const NEW_LABEL: Record<AnalysisMode, string> = {
+  group: 'Group Comparison',
+  twoway: 'Two-Factor',
+  curve: 'Dose-Response',
+  linear: 'Std Curve',
+  ddct: 'qPCR ΔΔCt',
+  doe: 'Factorial',
+  power: 'Sample Size',
+  spc: 'SPC & Cpk',
 };
 
 interface ProjectsModalProps {
@@ -41,6 +54,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 }) => {
   // Delete needs a second tap: the first tap asks, the second removes the project
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Saved Lab Experiments">
@@ -65,22 +79,16 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             </button>
           )}
           <div className="divider-row" style={{ marginBottom: 14 }}>
-            {(
-              [
-                ['group', 'Group Comparison'],
-                ['twoway', 'Two-Factor'],
-                ['curve', 'Dose-Response'],
-                ['linear', 'Std Curve'],
-                ['ddct', 'qPCR ΔΔCt'],
-                ['doe', 'Factorial'],
-                ['power', 'Sample Size'],
-                ['spc', 'SPC & Cpk'],
-              ] as [AnalysisMode, string][]
-            ).map(([m, label], i) => (
+            {[...MAIN_MODES, ...(showMore ? MORE_MODES : [])].map((m, i) => (
               <button key={m} className={`btn btn-sm ${i === 0 ? 'btn-primary' : ''}`} onClick={() => onCreateNew(m)}>
-                <Plus size={14} /> {label}
+                <Plus size={14} /> {NEW_LABEL[m]}
               </button>
             ))}
+            {!showMore && (
+              <button className="btn btn-sm" aria-expanded={false} onClick={() => setShowMore(true)}>
+                <Ellipsis size={14} /> More
+              </button>
+            )}
           </div>
 
           {projects.map((p) => {

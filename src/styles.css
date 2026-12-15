@@ -238,6 +238,55 @@ body,
   }
 }
 
+/* "More": its own tab on phones, a folded section under both panes on wide screens */
+.more-toggle {
+  display: none;
+}
+@media (min-width: 960px) {
+  .more-section {
+    grid-column: 1 / -1;
+  }
+  .more-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .more-toggle .helper-text {
+    flex: 1;
+  }
+  .more-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 16px;
+    align-items: start;
+    margin-top: 14px;
+  }
+  .more-body.closed {
+    display: none;
+  }
+}
+.more-toggle-title {
+  font-weight: 700;
+}
+.more-body .advisor-choice-label,
+.more-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.more-note > svg {
+  flex-shrink: 0;
+}
+
 /* Bottom Navigation (Mobile Phones) */
 .bottom-nav {
   position: fixed;
@@ -247,7 +296,7 @@ body,
   background: var(--bg-surface);
   border-top: 1px solid var(--divider);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding: 6px 8px calc(8px + var(--safe-bottom));
   z-index: 30;
 }
