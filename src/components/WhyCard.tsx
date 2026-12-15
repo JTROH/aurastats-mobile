@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Lightbulb } from 'lucide-react';
-import type { DecisionTrace, Provenance } from '../core/decision';
+import type { Provenance, WhyView } from '../core/decision';
 import type { GuardrailItem } from '../core/types';
 
 const PROVENANCE_LABEL: Record<Provenance, string> = {
@@ -17,18 +17,30 @@ export const TOPIC_LABEL: Record<NonNullable<GuardrailItem['topic']>, string> = 
 
 const TOPIC_ORDER: NonNullable<GuardrailItem['topic']>[] = ['design', 'assumption', 'data'];
 
-/** One line per check group: "Design checks: 2 (1 warning)" */
+const countLine = (label: string, its: GuardrailItem[]) => {
+  const warns = its.filter((g) => g.level === 'warn').length;
+  return `${label}: ${its.length}${warns ? ` (${warns} warning${warns > 1 ? 's' : ''})` : ''}`;
+};
+
+/** One line per check group: "Design checks: 2 (1 warning)". Modes without topics get one line. */
 function checkSummary(items: GuardrailItem[]): string[] {
-  return TOPIC_ORDER.map((t) => {
+  const grouped = TOPIC_ORDER.map((t) => {
     const its = items.filter((g) => g.topic === t);
-    if (!its.length) return '';
-    const warns = its.filter((g) => g.level === 'warn').length;
-    return `${TOPIC_LABEL[t]}: ${its.length}${warns ? ` (${warns} warning${warns > 1 ? 's' : ''})` : ''}`;
+    return its.length ? countLine(TOPIC_LABEL[t], its) : '';
   }).filter(Boolean);
+  const other = items.filter((g) => !g.topic);
+  return other.length ? [...grouped, countLine(grouped.length ? 'Other checks' : 'Checks', other)] : grouped;
 }
 
-/** "Why this test?": the decision-tree path behind the recommendation, and what would change it */
-export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem[] }> = ({ trace, guardrails }) => {
+/**
+ * "Why this test?" (Compare Groups, from the decision tree) or "Why this analysis?" (the other
+ * modes): the path behind the choice, and what would change it
+ */
+export const WhyCard: React.FC<{ view: WhyView; guardrails: GuardrailItem[]; checksWhere?: string }> = ({
+  view: trace,
+  guardrails,
+  checksWhere = 'Guardrails & Assumptions below',
+}) => {
   const [open, setOpen] = useState(false);
   const checks = checkSummary(guardrails);
   return (
@@ -36,7 +48,7 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
       <div className="card-header">
         <div className="card-title">
           <Lightbulb size={16} color="var(--accent)" />
-          Why this test?
+          {trace.heading}
         </div>
         <button
           type="button"
@@ -54,17 +66,17 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
       <div className="helper-text" style={{ marginTop: 4 }}>
         {trace.reason}
       </div>
-      {trace.outcome.kind === 'handoff' && (
+      {trace.handoff && (
         <div className="guardrail-item warn why-handoff" style={{ marginTop: 8, marginBottom: 0 }}>
-          <div className="guardrail-title">Use {trace.outcome.method}</div>
+          <div className="guardrail-title">Use {trace.handoff.method}</div>
           <div className="guardrail-detail">
             AuraStats does not run this method. Where to run it:
             <ul className="why-list">
-              {trace.outcome.where.map((w) => (
+              {trace.handoff.where.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
-            <div style={{ marginTop: 6 }}>{trace.outcome.exportHint}</div>
+            <div style={{ marginTop: 6 }}>{trace.handoff.exportHint}</div>
           </div>
         </div>
       )}
@@ -78,10 +90,10 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
       {open && (
         <div id="why-card-body" className="why-body">
           <div className="why-section">
-            <div className="metric-label">How the test was picked</div>
+            <div className="metric-label">{trace.pathLabel}</div>
             <ol className="why-steps">
               {trace.steps.map((s) => (
-                <li key={s.nodeId}>
+                <li key={s.key}>
                   <div>
                     <span className="why-question">{s.question}</span>{' '}
                     <strong>{s.answer}</strong>{' '}
@@ -92,7 +104,7 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
               ))}
               <li>
                 <div>
-                  <span className="why-question">{trace.outcome.kind === 'handoff' ? 'Hand-off' : 'Result'}</span> <strong>{trace.testName}</strong>
+                  <span className="why-question">{trace.resultLabel}</span> <strong>{trace.resultName}</strong>
                 </div>
               </li>
             </ol>
@@ -125,22 +137,22 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
             {trace.counterfactuals.length ? (
               <ul className="why-list">
                 {trace.counterfactuals.map((c) => (
-                  <li key={`${c.fact}-${c.ifValue}`}>{c.text}</li>
+                  <li key={c.key}>{c.text}</li>
                 ))}
               </ul>
             ) : (
-              <div className="helper-text">No other answer on this path changes the test.</div>
+              <div className="helper-text">{trace.noCounterfactual}</div>
             )}
           </div>
 
           <div className="why-section">
             <div className="metric-label">Checks</div>
             <div className="helper-text">
-              {checks.length ? `${checks.join(' · ')}. Details are in Guardrails & Assumptions below.` : 'No checks to show.'} The checks never switch the test.
+              {checks.length ? `${checks.join(' · ')}. Details are in ${checksWhere}.` : 'No checks to show.'} The checks never change the analysis.
             </div>
           </div>
 
-          <div className="helper-text why-version">Decision tree {trace.treeVersion}</div>
+          <div className="helper-text why-version">{trace.version}</div>
         </div>
       )}
     </div>

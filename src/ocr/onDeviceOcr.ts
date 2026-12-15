@@ -163,7 +163,7 @@ export async function runOnDeviceTableOcr(
 
     onProgress?.(95, 'Reconstructing columns & checking decimals…');
     const rawTable = clusterWordsIntoTable(words);
-    const { rows, suggestedMode, notes } = annotateTableAnomalies(rawTable);
+    const { rows, suggestedMode, modeReason, notes } = annotateTableAnomalies(rawTable);
     const csv = ocrRowsToCSV(rows);
 
     return {
@@ -171,6 +171,7 @@ export async function runOnDeviceTableOcr(
       rows,
       csv,
       suggestedMode,
+      modeReason,
       notes,
       elapsedMs: Math.round(performance.now() - t0),
     };

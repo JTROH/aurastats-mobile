@@ -447,6 +447,8 @@ export interface LinearRegressionResult {
   backCalc?: (y: number, replicates?: number) => BackCalcResult;
   model?: 'linear' | 'quadratic';
   quadCoef?: number;
+  /** p of the quadratic term when a straight line is fitted (null when not checked) */
+  curvatureP?: number | null;
   weighting?: string;
   standardsRange?: [number, number];
   recovery?: RecoveryRow[];

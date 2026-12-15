@@ -6,3 +6,4 @@ export * from './evaluate';
 export * from './derive';
 export * from './advisor';
 export * from './advisorContent';
+export * from './whyView';

@@ -575,12 +575,14 @@ export function fitLinear(xRaw: number[], yRaw: number[], options: Partial<Linea
   const residuals = xs.map((x, i) => ({ x, resid: ys[i] - predict(x) }));
 
   const warnings: string[] = [];
+  let curvatureP: number | null = null;
   // Curvature check: compare with quadratic when fitting a line
   if (!quad && n >= 5 && new Set(xs).size >= 3) {
     const qf = wls(xs.map((x) => [1, x, x * x]), ys, w);
     if (qf) {
       const tq = qf.beta[2] / Math.sqrt(qf.cov[2][2]);
       const pq = tTwoSidedP(tq, qf.df);
+      if (Number.isFinite(pq)) curvatureP = pq;
       if (pq < 0.05) warnings.push(`Significant curvature (quadratic term ${pq < 0.0001 ? 'p < 0.0001' : `p = ${pq.toFixed(4)}`}). A straight line misplaces unknowns even when R² looks excellent; try the quadratic model or 4PL.`);
     }
   }
@@ -595,6 +597,7 @@ export function fitLinear(xRaw: number[], yRaw: number[], options: Partial<Linea
     slope: b1,
     intercept: b0,
     quadCoef: quad ? b2 : undefined,
+    curvatureP,
     r2: syy === 0 ? NaN : 1 - ssr / syy,
     pearsonR: pearson.r,
     pearsonP: pearson.p,
