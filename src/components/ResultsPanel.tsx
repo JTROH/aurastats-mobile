@@ -10,7 +10,7 @@ import {
   SlidersHorizontal,
   Target,
 } from 'lucide-react';
-import { evaluate, groupFacts, HANDOFF_TEXT, LEAF_TEXT } from '../core/decision';
+import { evaluate, groupFacts, HANDOFF_TEXT, LEAF_TEXT, whyFromTrace } from '../core/decision';
 import { ALPHA_CHOICES, allowedTests, ciPct, safeAlpha, testLabel } from '../core/hypothesis';
 import type { AnalysisBundle } from '../core/pipeline';
 import { methodsAndResults } from '../core/report';
@@ -207,10 +207,10 @@ const BackCalcCard: React.FC<{
   );
 };
 
+const fitChecks = (warnings?: string[]): GuardrailItem[] => (warnings ?? []).map((w) => ({ level: 'warn' as const, title: w.split('. ')[0], detail: w }));
+
 const WarningsCard: React.FC<{ warnings?: string[] }> = ({ warnings }) =>
-  warnings && warnings.length ? (
-    <GuardrailList title="Fit warnings" items={warnings.map((w) => ({ level: 'warn' as const, title: w.split('. ')[0], detail: w }))} />
-  ) : null;
+  warnings && warnings.length ? <GuardrailList title="Fit warnings" items={fitChecks(warnings)} /> : null;
 
 /* -------------------------------------------------------------------------- */
 /* Group comparisons                                                            */
@@ -391,7 +391,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
         )}
       </div>
 
-      {report?.decision && <WhyCard trace={report.decision} guardrails={report.guardrails} />}
+      {report?.decision && <WhyCard view={whyFromTrace(report.decision)} guardrails={report.guardrails} />}
 
       <div className="card">
         <div className="card-header">
@@ -685,6 +685,8 @@ export const ResultsPanel: React.FC<ResultsPanelProps> = ({ project, bundle, onU
             </Field>
           </div>
         </div>
+
+        {bundle.modeWhy && <WhyCard view={bundle.modeWhy} guardrails={fitChecks(cr?.warnings)} checksWhere="Fit warnings below" />}
 
         <div className="card">
           <div className="card-header">
@@ -991,6 +993,8 @@ export const ResultsPanel: React.FC<ResultsPanelProps> = ({ project, bundle, onU
           </Field>
         </div>
       </div>
+
+      {bundle.modeWhy && <WhyCard view={bundle.modeWhy} guardrails={fitChecks(lr?.warnings)} checksWhere="Fit warnings below" />}
 
       <div className="card">
         <div className="card-header">

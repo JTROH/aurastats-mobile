@@ -17,6 +17,7 @@ import {
   makeCell,
   makeColumnId,
 } from '../core/csv';
+import { MODE_LABELS } from '../core/stepLogView';
 import type { AnalysisMode, DataColumn } from '../core/types';
 import { runGeminiFlashTableOcr } from '../ocr/geminiVisionOcr';
 import { runOnDeviceTableOcr } from '../ocr/onDeviceOcr';
@@ -34,6 +35,9 @@ interface ScanModalProps {
   onClose: () => void;
   onApplyTable: (payload: {
     columns: DataColumn[];
+    /** The mode the scientist kept or picked */
+    mode: AnalysisMode;
+    /** The mode the scan suggested from the layout */
     suggestedMode: AnalysisMode;
     sourceImageDataUrl: string;
   }) => void;
@@ -55,6 +59,7 @@ export const ScanModal: React.FC<ScanModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [ocrResult, setOcrResult] = useState<OcrTableResult | null>(null);
+  const [chosenMode, setChosenMode] = useState<AnalysisMode | null>(null);
   const [rows, setRows] = useState<OcrCellResult[][]>([]);
   const [hasHeader, setHasHeader] = useState(true);
   const [selectedCell, setSelectedCell] = useState<{ r: number; c: number } | null>(null);
@@ -81,6 +86,7 @@ export const ScanModal: React.FC<ScanModalProps> = ({
             });
 
       setOcrResult(result);
+      setChosenMode(result.suggestedMode);
       setRows(result.rows);
       setHasHeader(firstRowLooksLikeHeader(result.rows.map((r) => r.map((c) => c.value))));
       setSelectedCell(null);
@@ -148,6 +154,7 @@ export const ScanModal: React.FC<ScanModalProps> = ({
 
     onApplyTable({
       columns,
+      mode: chosenMode ?? ocrResult?.suggestedMode ?? 'group',
       suggestedMode: ocrResult?.suggestedMode ?? 'group',
       sourceImageDataUrl: imageUrl,
     });
@@ -288,10 +295,37 @@ export const ScanModal: React.FC<ScanModalProps> = ({
               {ocrResult && (
                 <div className="guardrail-item" style={{ marginBottom: 10 }}>
                   <div className="guardrail-title">
-                    Parsed in {ocrResult.elapsedMs} ms ({ocrResult.engine}) · Suggested mode:{' '}
-                    {ocrResult.suggestedMode.toUpperCase()}
+                    Parsed in {ocrResult.elapsedMs} ms ({ocrResult.engine})
                   </div>
                   <div className="guardrail-detail">{ocrResult.notes.join(' ')}</div>
+                </div>
+              )}
+
+              {ocrResult && rows.length > 0 && (
+                <div className="guardrail-item info scan-mode-hint" style={{ marginBottom: 10 }}>
+                  <div className="guardrail-title">
+                    The table looks like {MODE_LABELS[ocrResult.suggestedMode]} data. Is that right?
+                  </div>
+                  <div className="guardrail-detail">
+                    {ocrResult.modeReason}
+                    <label className="scan-mode-pick">
+                      <span>Analyse as</span>
+                      <select
+                        className="select-input"
+                        value={chosenMode ?? ocrResult.suggestedMode}
+                        onChange={(e) => setChosenMode(e.target.value as AnalysisMode)}
+                      >
+                        {(Object.keys(MODE_LABELS) as AnalysisMode[])
+                          .filter((m) => m !== 'power')
+                          .map((m) => (
+                            <option key={m} value={m}>
+                              {MODE_LABELS[m]}
+                              {m === ocrResult.suggestedMode ? ' (suggested)' : ''}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
               )}
 

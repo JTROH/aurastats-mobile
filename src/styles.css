@@ -1164,3 +1164,21 @@ body,
   border-style: dashed;
   border-color: var(--accent);
 }
+
+/* Scan: the mode the table looks like, and a picker to change it */
+.scan-mode-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.scan-mode-pick span {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scan-mode-pick .select-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  padding: 6px 8px;
+}

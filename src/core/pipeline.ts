@@ -6,7 +6,10 @@
  */
 
 import { analyzeFactorial, type DoeResult } from './doe';
+import type { WhyView } from './decision/whyView';
 import { analyzeGroupData } from './hypothesis';
+import { groupMismatches } from './mismatch';
+import { buildModeWhy } from './modeTrace';
 import { extractRowAligned, parseNumericCell, type DecimalMode, type RowAlignedData } from './numeric';
 import { analyzePower, DEFAULT_POWER_CONFIG } from './power';
 import { analyzeDdct, type DdctResult, type DdctRow } from './qpcr';
@@ -41,6 +44,8 @@ export interface AnalysisBundle {
   spc: SpcAnalysisResult | null;
   power: PowerAnalysisResult | null;
   xy: XYData | null;
+  /** "Why this analysis?" for the modes outside Compare Groups (Compare Groups has report.decision) */
+  modeWhy: WhyView | null;
 }
 
 const EMPTY: AnalysisBundle = {
@@ -54,6 +59,7 @@ const EMPTY: AnalysisBundle = {
   spc: null,
   power: null,
   xy: null,
+  modeWhy: null,
 };
 
 /** Text of a cell for factor / label columns (no numeric parsing) */
@@ -118,6 +124,8 @@ export function runAnalysis(p: ExperimentProject | undefined): AnalysisBundle {
       const data = extractRowAligned(p.columns, mode);
       out.data = data;
       out.group = analyzeGroupData(data, { ...DEFAULT_GROUP_OPTIONS, ...(p.groupOptions ?? {}) }, p.testChoice, p.groupOptions ?? {});
+      // Declared vs detected: warnings only, the analysis does not change
+      out.group.guardrails.push(...groupMismatches(p, data));
       break;
     }
     case 'curve':
@@ -202,5 +210,6 @@ export function runAnalysis(p: ExperimentProject | undefined): AnalysisBundle {
       break;
     }
   }
+  out.modeWhy = buildModeWhy(p, out);
   return out;
 }

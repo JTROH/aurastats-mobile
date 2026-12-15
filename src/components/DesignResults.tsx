@@ -3,6 +3,7 @@ import { Dna, FlaskConical, Grid3x3, SlidersHorizontal } from 'lucide-react';
 import type { AnalysisBundle } from '../core/pipeline';
 import { DEFAULT_GROUP_OPTIONS, type DdctOptions, type ExperimentProject, type GroupOptions } from '../core/types';
 import { Field, fmtNum, fmtP, GuardrailList } from './ResultsPanel';
+import { WhyCard } from './WhyCard';
 
 interface Props {
   project: ExperimentProject;
@@ -47,6 +48,8 @@ export const DesignResults: React.FC<Props> = ({ project, bundle, onUpdate }) =>
             One row per biological replicate: Factor A | Factor B | Response. Extra columns to the right are read as more replicates of the same cell.
           </div>
         </div>
+
+        {bundle.modeWhy && <WhyCard view={bundle.modeWhy} guardrails={r?.guardrails ?? []} />}
 
         <div className="card">
           <div className="card-header">
@@ -194,6 +197,7 @@ export const DesignResults: React.FC<Props> = ({ project, bundle, onUpdate }) =>
             replicates. The first group listed is the calibrator (control).
           </div>
         </div>
+        {bundle.modeWhy && <WhyCard view={bundle.modeWhy} guardrails={r?.guardrails ?? []} />}
         <div className="card">
           <div className="card-header">
             <div className="card-title">
@@ -255,6 +259,7 @@ export const DesignResults: React.FC<Props> = ({ project, bundle, onUpdate }) =>
   const r = bundle.doe;
   return (
     <>
+      {bundle.modeWhy && <WhyCard view={bundle.modeWhy} guardrails={r?.guardrails ?? []} />}
       <div className="card">
         <div className="card-header">
           <div className="card-title">

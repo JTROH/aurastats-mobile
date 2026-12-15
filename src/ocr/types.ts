@@ -29,6 +29,8 @@ export interface OcrTableResult {
   rows: OcrCellResult[][];
   csv: string;
   suggestedMode: AnalysisMode;
+  /** Why the layout suggests that mode (shown in the scan window, so the scientist can change it) */
+  modeReason: string;
   notes: string[];
   elapsedMs: number;
 }

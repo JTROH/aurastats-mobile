@@ -298,6 +298,7 @@ export const App: React.FC = () => {
 
   const handleApplyScan = (payload: {
     columns: DataColumn[];
+    mode: AnalysisMode;
     suggestedMode: AnalysisMode;
     sourceImageDataUrl: string;
   }) => {
@@ -309,11 +310,11 @@ export const App: React.FC = () => {
     const newProject: ExperimentProject = {
       id: `scan_${now.toString(36)}`,
       title: `Scanned Lab Table (${stamp})`,
-      mode: payload.suggestedMode,
+      mode: payload.mode,
       testChoice: 'auto',
       columns: payload.columns,
       sourceImageDataUrl: payload.sourceImageDataUrl,
-      log: [makeEvent('created', { source: 'scan', mode: payload.suggestedMode, columns: payload.columns.length }, now)],
+      log: [makeEvent('created', { source: 'scan', mode: payload.mode, suggestedMode: payload.suggestedMode, columns: payload.columns.length }, now)],
       createdAt: now,
       updatedAt: now,
     };

@@ -213,10 +213,12 @@ function unionBBox(a: NormalizedBBox, b: NormalizedBBox): NormalizedBBox {
 export function annotateTableAnomalies(rows: OcrCellResult[][]): {
   rows: OcrCellResult[][];
   suggestedMode: AnalysisMode;
+  /** Why the layout suggests that mode, in one sentence (a detected hint, never a silent switch) */
+  modeReason: string;
   notes: string[];
 } {
   if (rows.length === 0) {
-    return { rows: [], suggestedMode: 'group', notes: ['No table cells detected.'] };
+    return { rows: [], suggestedMode: 'group', modeReason: 'No table was found.', notes: ['No table cells detected.'] };
   }
 
   const numCols = Math.max(...rows.map((r) => r.length));
@@ -243,13 +245,17 @@ export function annotateTableAnomalies(rows: OcrCellResult[][]): {
   const dynamicRange =
     posCol0.length >= 5 ? Math.max(...posCol0) / Math.min(...posCol0) : 1;
 
-  if (
-    /(conc|dose|ic50|ec50|µm|um|nm|mm|dilution)/i.test(firstHeader) ||
-    dynamicRange >= 50
-  ) {
+  const headerText = hasHeader ? padded[0][0]?.value.trim() : '';
+  let modeReason = 'No dose or standards column was found, so each column is read as a group.';
+  if (/(conc|dose|ic50|ec50|µm|um|nm|mm|dilution)/i.test(firstHeader)) {
     suggestedMode = 'curve';
+    modeReason = `The first column header ("${headerText}") looks like a concentration or dose, so the table looks like a dose series.`;
+  } else if (dynamicRange >= 50) {
+    suggestedMode = 'curve';
+    modeReason = `The first column spans a ${Math.round(dynamicRange).toLocaleString('en-US')}-fold range, like a dilution series.`;
   } else if (/(std|standard|calib|protein|bsa|mg\/ml|^x$)/i.test(firstHeader)) {
     suggestedMode = 'linear';
+    modeReason = `The first column header ("${headerText}") looks like standards, so the table looks like a standard curve.`;
   }
 
   // Flag low-confidence cells & suspected missed decimal points per numeric column
@@ -330,7 +336,7 @@ export function annotateTableAnomalies(rows: OcrCellResult[][]): {
     notes.push('All parsed cells passed automated confidence and decimal checks.');
   }
 
-  return { rows: padded, suggestedMode, notes };
+  return { rows: padded, suggestedMode, modeReason, notes };
 }
 
 /** Serialize OcrCellResult[][] to clean CSV */

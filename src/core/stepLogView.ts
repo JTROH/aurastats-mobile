@@ -141,6 +141,9 @@ export function describeEvent(e: LogEvent): EventText {
         const answers = d.answers && typeof d.answers === 'object' ? Object.entries(d.answers as Record<string, unknown>) : [];
         if (answers.length) lines.push(`Answers: ${answers.map(([k, v]) => `${k} = ${v === '?' ? 'not sure' : show(v)}`).join(', ')}`);
       }
+      if (d.source === 'scan' && d.suggestedMode && d.suggestedMode !== d.mode) {
+        lines.push(`The scan suggested ${MODE_LABELS[d.suggestedMode as AnalysisMode] ?? show(d.suggestedMode)}; you chose ${mode}.`);
+      }
       return { title: `Project created (${from})`, lines };
     }
     case 'data_imported':

@@ -140,7 +140,7 @@ export async function runGeminiFlashTableOcr(
     )
   );
 
-  const { rows, suggestedMode, notes } = annotateTableAnomalies(rawRows);
+  const { rows, suggestedMode, modeReason, notes } = annotateTableAnomalies(rawRows);
   const allNotes = [...(parsed.notes || []), ...notes];
 
   return {
@@ -148,6 +148,7 @@ export async function runGeminiFlashTableOcr(
     rows,
     csv: ocrRowsToCSV(rows),
     suggestedMode,
+    modeReason,
     notes: allNotes,
     elapsedMs: Math.round(performance.now() - t0),
   };
