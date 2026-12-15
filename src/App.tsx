@@ -3,6 +3,7 @@ import {
   BarChart3,
   Camera,
   Code2,
+  Compass,
   Dna,
   FileSpreadsheet,
   FlaskConical,
@@ -16,6 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { Charts } from './components/Charts';
+import { AdvisorFlow } from './components/AdvisorFlow';
 import { CodeExportPanel } from './components/CodeExportPanel';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
@@ -33,9 +35,11 @@ import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
 import { applyPatchWithLog, hasFirstLook, makeEvent, markFirstLook, sha256Hex } from './core/stepLog';
 import { canStartFirstLook, firstLookDelay, firstLookDetail, hasValidResult } from './core/stepLogView';
+import type { AdvisorSetup, Answers } from './core/decision';
 import type { AnalysisMode, DataColumn, ExperimentProject, PowerConfig, SpcConfig } from './core/types';
 import type { OcrSettings } from './ocr/types';
 import {
+  createAdvisorProject,
   createBlankProject,
   loadOcrSecrets,
   loadOcrSettings,
@@ -78,6 +82,7 @@ export const App: React.FC = () => {
   const [showScanModal, setShowScanModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showProjectsModal, setShowProjectsModal] = useState(false);
+  const [showAdvisor, setShowAdvisor] = useState(false);
   const [interpolatedPoint, setInterpolatedPoint] = useState<{ x: number; y: number } | null>(
     null
   );
@@ -193,7 +198,7 @@ export const App: React.FC = () => {
   const resultValid = !!activeProject && hasValidResult(activeProject.mode, bundle);
   // The plan lock form counts as a modal: filling it in is not looking at the results
   const [planFormOpen, setPlanFormOpen] = useState(false);
-  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || planFormOpen;
+  const modalOpen = showScanModal || showProjectsModal || showSettingsModal || showAdvisor || planFormOpen;
   useEffect(() => {
     if (!activeProject) return;
     const ok = canStartFirstLook({
@@ -328,6 +333,22 @@ export const App: React.FC = () => {
     setInterpolatedPoint(null);
   };
 
+  /** The Method Advisor made a setup: create the project with it and open it */
+  const handleAdvisorCreate = (setup: AdvisorSetup, answers: Answers) => {
+    const proj = createAdvisorProject(setup, answers);
+    setProjects((prev) => [proj, ...prev]);
+    setActiveId(proj.id);
+    setShowAdvisor(false);
+    setMobileTab('data');
+    setInterpolatedPoint(null);
+    showToast(`Created "${proj.title}". Enter your data in the table.`);
+  };
+
+  const openAdvisor = () => {
+    setShowProjectsModal(false);
+    setShowAdvisor(true);
+  };
+
   const handleDeleteProject = (id: string) => {
     const index = projects.findIndex((p) => p.id === id);
     if (index < 0) return;
@@ -417,6 +438,9 @@ export const App: React.FC = () => {
 
       {/* Analysis Mode Selector */}
       <nav ref={modeStripRef} className="mode-strip" aria-label="Analysis mode">
+        <button className="mode-pill advisor-pill" onClick={openAdvisor} title="Not sure? Plan it: answer a few questions and get a recommended analysis">
+          <Compass size={14} /> Not sure? Plan it
+        </button>
         {MODES.map(({ mode, label, Icon }) => (
           <button
             key={mode}
@@ -690,6 +714,8 @@ export const App: React.FC = () => {
         />
       )}
 
+      {showAdvisor && <AdvisorFlow onClose={() => setShowAdvisor(false)} onCreate={handleAdvisorCreate} />}
+
       {showProjectsModal && (
         <ProjectsModal
           projects={projects}
@@ -699,6 +725,7 @@ export const App: React.FC = () => {
             setInterpolatedPoint(null);
           }}
           onCreateNew={handleCreateProject}
+          onPlan={openAdvisor}
           onDelete={handleDeleteProject}
           lastDeletedTitle={lastDeleted?.project.title ?? null}
           onUndoDelete={handleUndoDelete}

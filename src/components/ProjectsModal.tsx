@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen, Plus, Trash2, X } from 'lucide-react';
+import { Compass, FolderOpen, Plus, Trash2, X } from 'lucide-react';
 import type { AnalysisMode, ExperimentProject } from '../core/types';
 import { UndoBar } from './UndoBar';
 
@@ -19,6 +19,8 @@ interface ProjectsModalProps {
   activeId: string;
   onSelect: (id: string) => void;
   onCreateNew: (mode: AnalysisMode) => void;
+  /** Open the Method Advisor */
+  onPlan?: () => void;
   onDelete: (id: string) => void;
   /** Title of the project just deleted, while it can still be brought back */
   lastDeletedTitle?: string | null;
@@ -31,6 +33,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   activeId,
   onSelect,
   onCreateNew,
+  onPlan,
   onDelete,
   lastDeletedTitle,
   onUndoDelete,
@@ -55,6 +58,11 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
         <div className="modal-body">
           {lastDeletedTitle && onUndoDelete && (
             <UndoBar title={lastDeletedTitle} onUndo={onUndoDelete} style={{ marginBottom: 12 }} />
+          )}
+          {onPlan && (
+            <button className="btn advisor-unsure" style={{ marginTop: 0, marginBottom: 10 }} onClick={onPlan}>
+              <Compass size={14} /> Not sure which analysis? Plan it with the advisor
+            </button>
           )}
           <div className="divider-row" style={{ marginBottom: 14 }}>
             {(

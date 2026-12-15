@@ -14,10 +14,11 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { makeCell, makeColumnId } from '../core/csv';
+import { ADVISOR_VERSION, relevantAnswers, type AdvisorSetup, type Answers } from '../core/decision/advisor';
 import { TREE_VERSION } from '../core/decision/tree';
 import { DEFAULT_POWER_CONFIG } from '../core/power';
 import { ensureLog, makeEvent } from '../core/stepLog';
-import type { AnalysisMode, DataColumn, ExperimentProject } from '../core/types';
+import type { AnalysisMode, DataColumn, ExperimentProject, GroupOptions } from '../core/types';
 import { DEFAULT_OCR_SETTINGS, type OcrSettings } from '../ocr/types';
 import { defaultSecretBackend, type SecretBackend } from './secureStore';
 
@@ -234,6 +235,31 @@ export function createBlankProject(mode: AnalysisMode = 'group'): ExperimentProj
     treeVersion: TREE_VERSION,
     createdAt: now,
     updatedAt: now,
+  };
+}
+
+/**
+ * A project set up by the Method Advisor: the mode, the column headers and only the settings the
+ * scientist declared ("I'm not sure" answers stay defaults, so the Why card labels them "default").
+ * The step log records the answers and the recommendation.
+ */
+export function createAdvisorProject(setup: AdvisorSetup, answers: Answers): ExperimentProject {
+  const base = createBlankProject(setup.mode);
+  const now = base.createdAt;
+  const wells = setup.groupOptions?.techReps ?? 1;
+  return {
+    ...base,
+    title: setup.title ?? base.title,
+    ...(setup.headers ? { columns: buildColumns(setup.headers, setup.headers.map(() => []), Math.max(8, 3 * wells)) } : {}),
+    // Stored as declared; every reader merges DEFAULT_GROUP_OPTIONS underneath
+    ...(setup.groupOptions && Object.keys(setup.groupOptions).length ? { groupOptions: setup.groupOptions as GroupOptions } : {}),
+    log: [
+      makeEvent(
+        'created',
+        { source: 'advisor', mode: setup.mode, recommended: setup.recommended, advisorVersion: ADVISOR_VERSION, treeVersion: TREE_VERSION, answers: relevantAnswers(answers) },
+        now
+      ),
+    ],
   };
 }
 

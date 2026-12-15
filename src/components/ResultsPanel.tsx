@@ -224,7 +224,8 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
   const report = bundle.group;
   const optsRaw: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...(project.groupOptions ?? {}) };
   const opts: GroupOptions = { ...optsRaw, alpha: safeAlpha(optsRaw.alpha) };
-  const k = report?.groupNames.length ?? 0;
+  // Before any data is entered, the table's columns are the best guess for the number of groups
+  const k = report?.groupNames.length || project.columns.length;
   const choices = allowedTests(opts.design, Math.max(2, k));
   // The Auto label follows every design answer (response, wells, question), not only design and k
   const autoOutcome = evaluate(groupFacts(opts, Math.max(2, k), project.groupOptions ?? {}).facts).outcome;

@@ -134,8 +134,14 @@ export function describeEvent(e: LogEvent): EventText {
       return { title: 'Log started', lines: ['This project is older than the step log. Earlier history is not known.'] };
     case 'created': {
       const mode = MODE_LABELS[d.mode as AnalysisMode] ?? show(d.mode);
-      const from = d.source === 'preset' ? 'from an example' : d.source === 'scan' ? 'from a scanned table' : 'blank';
-      return { title: `Project created (${from})`, lines: [`Analysis: ${mode}`] };
+      const from = d.source === 'preset' ? 'from an example' : d.source === 'scan' ? 'from a scanned table' : d.source === 'advisor' ? 'with the Method Advisor' : 'blank';
+      const lines = [`Analysis: ${mode}`];
+      if (d.source === 'advisor') {
+        if (d.recommended) lines.push(`Recommended: ${show(d.recommended)}`);
+        const answers = d.answers && typeof d.answers === 'object' ? Object.entries(d.answers as Record<string, unknown>) : [];
+        if (answers.length) lines.push(`Answers: ${answers.map(([k, v]) => `${k} = ${v === '?' ? 'not sure' : show(v)}`).join(', ')}`);
+      }
+      return { title: `Project created (${from})`, lines };
     }
     case 'data_imported':
       return {

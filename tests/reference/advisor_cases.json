@@ -28,5 +28,30 @@
   {"id": "equivalence_scores", "vignette": "Show two staining protocols give equivalent 0-3 scores.", "facts": {"question": "equivalence", "response": "ordinal"}, "expect": {"handoff": "h_equiv_rank"}},
   {"id": "ct_values_two_groups", "vignette": "Delta Ct (already log2) in control vs knock-down, 4 biological replicates each, on the linear scale.", "facts": {}, "expect": {"test": "welch"}},
   {"id": "binary_beats_everything", "vignette": "Yes/no outcome in matched donors: the response decides first.", "facts": {"response": "binary", "structure": "repeated", "k": "3+"}, "expect": {"handoff": "h_binary"}}
+ ],
+ "advisorNote": "Golden scenarios for the Method Advisor root tree. Each case gives every answer on the path ('?' = not sure, which takes the assumed value). One-factor comparisons continue in the Compare Groups tree.",
+ "advisorCases": [
+  {"id": "qpcr_fold_change", "vignette": "Fold change of a target gene vs GAPDH in knock-down vs control cells.", "answers": {"goal": "relative_expression"}, "expect": {"mode": "ddct"}},
+  {"id": "elisa_unknowns", "vignette": "IL-6 ELISA: read 40 serum samples off an 8-point standard curve.", "answers": {"goal": "calibrate", "calibShape": "sigmoidal"}, "expect": {"mode": "curve"}},
+  {"id": "bca_protein", "vignette": "BCA protein assay with a straight standard curve.", "answers": {"goal": "calibrate", "calibShape": "linear"}, "expect": {"mode": "linear"}},
+  {"id": "calibration_shape_unsure", "vignette": "A standard curve, shape not known yet: the 4PL is assumed.", "answers": {"goal": "calibrate", "calibShape": "?"}, "expect": {"mode": "curve"}},
+  {"id": "ic50_inhibitor", "vignette": "10-point dilution series of a kinase inhibitor to find the IC50.", "answers": {"goal": "potency"}, "expect": {"mode": "curve"}},
+  {"id": "screen_goal", "vignette": "Which of 4 culture settings change the titre?", "answers": {"goal": "screen"}, "expect": {"mode": "doe"}},
+  {"id": "three_factors_two_levels", "vignette": "Temperature, pH and feed rate, each at a low and a high level.", "answers": {"goal": "compare", "nFactors": "3+", "factorLevels": "two_level"}, "expect": {"mode": "doe"}},
+  {"id": "three_factors_three_levels", "vignette": "Three factors, one of them at 3 temperatures.", "answers": {"goal": "compare", "nFactors": "3+", "factorLevels": "multi_level"}, "expect": {"handoff": "h_multilevel"}},
+  {"id": "drug_by_genotype", "vignette": "Drug vs vehicle in WT and KO mice, separate mice in each of the 4 cells.", "answers": {"goal": "compare", "nFactors": "2", "response": "continuous", "structure": "independent"}, "expect": {"mode": "twoway"}},
+  {"id": "drug_by_time_same_mice", "vignette": "Drug vs vehicle, each mouse measured at 3 time points.", "answers": {"goal": "compare", "nFactors": "2", "response": "continuous", "structure": "repeated"}, "expect": {"handoff": "h_twoway_mixed"}},
+  {"id": "two_factor_score", "vignette": "Histology score in a drug × genotype design.", "answers": {"goal": "compare", "nFactors": "2", "response": "ordinal"}, "expect": {"handoff": "h_twoway_rank"}},
+  {"id": "two_factor_yes_no", "vignette": "Tumour yes/no in a drug × genotype design.", "answers": {"goal": "compare", "nFactors": "2", "response": "binary"}, "expect": {"handoff": "h_binary"}},
+  {"id": "two_factor_small_counts", "vignette": "Revertant colonies (mostly 0-12) in a strain × compound design.", "answers": {"goal": "compare", "nFactors": "2", "response": "count_small"}, "expect": {"handoff": "h_counts"}},
+  {"id": "optimize_medium", "vignette": "Find the best glucose and glutamine levels for growth.", "answers": {"goal": "optimize"}, "expect": {"handoff": "h_optimize"}},
+  {"id": "new_assay_vs_reference", "vignette": "New point-of-care assay vs the lab analyser on the same 40 samples.", "answers": {"goal": "agreement"}, "expect": {"handoff": "h_agreement"}},
+  {"id": "survival_goal", "vignette": "Days to humane end point in 3 groups of mice.", "answers": {"goal": "survival"}, "expect": {"handoff": "h_survival"}},
+  {"id": "plan_n", "vignette": "How many mice per group before a study?", "answers": {"goal": "sample_size"}, "expect": {"mode": "power"}},
+  {"id": "batch_monitoring", "vignette": "Fill weight of every batch, against spec limits.", "answers": {"goal": "monitor"}, "expect": {"mode": "spc"}},
+  {"id": "one_factor_basic", "vignette": "Control vs treated, independent cultures, one value each.", "answers": {"goal": "compare", "nFactors": "1", "response": "continuous", "unitMatch": "same", "structure": "independent", "k": "2", "question": "difference"}, "expect": {"test": "welch"}},
+  {"id": "one_factor_plates", "vignette": "3 plates × 4 treatments, randomized positions, triplicate wells.", "answers": {"goal": "compare", "nFactors": "1", "response": "continuous", "unitMatch": "subsampled_equal", "structure": "complete_block", "k": "3+", "question": "difference"}, "expect": {"test": "rcbd"}},
+  {"id": "one_factor_all_unsure", "vignette": "Two groups, and the scientist is not sure about anything else: the safe defaults give Welch.", "answers": {"goal": "compare", "nFactors": "1", "response": "?", "unitMatch": "?", "structure": "?", "k": "?", "question": "?"}, "expect": {"test": "welch"}},
+  {"id": "one_factor_unequal_cells", "vignette": "3 to 7 cells imaged per animal.", "answers": {"goal": "compare", "nFactors": "1", "response": "continuous", "unitMatch": "subsampled_unequal"}, "expect": {"handoff": "h_mixed_unit"}}
  ]
 }
