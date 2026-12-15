@@ -959,3 +959,65 @@ body,
   padding-left: 18px;
   font-size: 13px;
 }
+
+/* "Why this test?" card */
+.why-card .card-header {
+  gap: 8px;
+}
+.why-toggle {
+  flex-shrink: 0;
+  font-size: 12px;
+  padding: 4px 8px;
+  gap: 4px;
+}
+.why-summary {
+  font-size: 13px;
+  font-weight: 700;
+}
+.why-body {
+  margin-top: 10px;
+  border-top: 1px solid var(--divider);
+  padding-top: 10px;
+}
+.why-section + .why-section {
+  margin-top: 12px;
+}
+.why-steps,
+.why-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+.why-steps li + li,
+.why-list li + li {
+  margin-top: 6px;
+}
+.why-question {
+  color: var(--text-secondary);
+}
+.why-prov {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.why-prov.declared {
+  color: var(--accent);
+}
+.why-prov.detected {
+  color: var(--success);
+}
+.why-version {
+  margin-top: 10px;
+  font-size: 11px;
+}
+.guardrail-topic {
+  margin: 10px 0 6px;
+}
+.guardrail-topic:first-of-type {
+  margin-top: 0;
+}
