@@ -345,4 +345,35 @@ export const HANDOFF_TEXT: Record<string, HandoffText> = {
     where: ['R: TOSTER::wilcox_TOST()'],
     exportHint: 'Export the Tidy CSV.',
   },
+  // Reached only from the Method Advisor (src/core/decision/advisor.ts)
+  h_optimize: {
+    method: 'A response-surface design (central composite or Box-Behnken)',
+    why: 'An optimum needs curvature in every factor: 3 or more levels per factor and a quadratic model. AuraStats runs 2-level screens only.',
+    where: ['R: the rsm package (ccd(), bbd(), rsm())', 'JMP: DOE → Response Surface Design', 'Design-Expert'],
+    exportHint: 'Screen first with a factorial screen here, then optimize the few factors that matter.',
+  },
+  h_agreement: {
+    method: 'Bland-Altman analysis, with Deming or Passing-Bablok regression',
+    why: 'Agreement is not a difference test and not a correlation: a high r can hide a large bias.',
+    where: ['Prism: Bland-Altman', 'R: mcr::mcreg() for Deming and Passing-Bablok'],
+    exportHint: 'Keep one row per sample, with one column per method.',
+  },
+  h_twoway_rank: {
+    method: 'An aligned-rank-transform ANOVA, or an ordinal (proportional-odds) model',
+    why: 'AuraStats has no rank test for two factors.',
+    where: ['R: ARTool::art(score ~ A * B)', 'R: ordinal::clm(factor(score) ~ A * B)'],
+    exportHint: 'Keep one row per sample, with a column for each factor and the score.',
+  },
+  h_twoway_mixed: {
+    method: 'A linear mixed model with the subject or block as a random effect',
+    why: 'Two factors measured on the same subjects or in blocks need a model for the within-subject correlation. Two-Factor mode assumes independent samples.',
+    where: ['R: lme4::lmer(y ~ A * B + (1 | subject))', 'JMP: Fit Model → Mixed Model', 'Prism: two-way repeated-measures ANOVA'],
+    exportHint: 'Keep one row per measurement, with columns for A, B, the subject and the value.',
+  },
+  h_multilevel: {
+    method: 'A general factorial (multi-way) ANOVA',
+    why: 'With 3 or more factors and more than 2 levels for some factor, the 2-level factorial screen does not apply.',
+    where: ['R: aov(y ~ A * B * C)', 'JMP: Fit Model', 'Minitab: General Full Factorial Design'],
+    exportHint: 'Keep one row per run, with a column per factor and the response.',
+  },
 };

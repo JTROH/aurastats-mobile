@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import cases from './reference/advisor_cases.json';
 import exported from './reference/decision_tree.json';
-import { COMPARE_TREE, evaluate, FACT_DEFAULTS, FACT_DOMAINS, type DesignFacts } from '../src/core/decision';
+import { ADVISOR_TREE, COMPARE_TREE, evaluate, exportedTrees, FACT_DEFAULTS, walkAdvisor, type Answers, type DesignFacts } from '../src/core/decision';
 import { analyzeGroups } from '../src/core/hypothesis';
 import type { GroupOptions } from '../src/core/types';
 
@@ -12,7 +12,7 @@ const CASES = cases.cases as Case[];
 
 describe('golden scenarios', () => {
   it('the exported tree is up to date (run: npx vite-node scripts/export-decision-tree.ts)', () => {
-    expect(exported).toEqual(JSON.parse(JSON.stringify({ tree: COMPARE_TREE, domains: FACT_DOMAINS })));
+    expect(exported).toEqual(JSON.parse(JSON.stringify(exportedTrees())));
   });
 
   it('ids are unique and every vignette is written out', () => {
@@ -29,6 +29,31 @@ describe('golden scenarios', () => {
     const covered = new Set(CASES.map((c) => c.expect.test ?? c.expect.handoff));
     for (const n of Object.values(COMPARE_TREE.nodes)) {
       if (n.kind === 'leaf') expect(covered.has(n.test), n.id).toBe(true);
+      if (n.kind === 'handoff') expect(covered.has(n.id), n.id).toBe(true);
+    }
+  });
+});
+
+describe('advisor golden scenarios (the same table is walked in Python)', () => {
+  type AdvisorCase = { id: string; vignette: string; answers: Answers; expect: { mode?: string; test?: string; handoff?: string } };
+  const ADV = cases.advisorCases as AdvisorCase[];
+
+  it('ids are unique and every vignette is written out', () => {
+    expect(new Set(ADV.map((c) => c.id)).size).toBe(ADV.length);
+    for (const c of ADV) expect(c.vignette.length, c.id).toBeGreaterThan(20);
+  });
+
+  it.each(ADV.map((c) => [c.id, c] as const))('%s', (_id, c) => {
+    const w = walkAdvisor(c.answers);
+    const o = w.outcome!;
+    expect(o, c.id).toBeDefined();
+    expect(o.kind === 'mode' ? { mode: o.mode } : o.kind === 'test' ? { test: o.test } : { handoff: o.id }).toEqual(c.expect);
+  });
+
+  it('every mode leaf and every advisor-only hand-off appears in at least one scenario', () => {
+    const covered = new Set(ADV.map((c) => c.expect.mode ?? c.expect.handoff ?? c.expect.test));
+    for (const n of Object.values(ADVISOR_TREE.nodes)) {
+      if (n.kind === 'mode') expect(covered.has(n.mode), n.id).toBe(true);
       if (n.kind === 'handoff') expect(covered.has(n.id), n.id).toBe(true);
     }
   });

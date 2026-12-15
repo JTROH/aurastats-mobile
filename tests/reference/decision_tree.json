@@ -642,5 +642,281 @@
    "all_pairs",
    "vs_control"
   ]
+ },
+ "advisor": {
+  "tree": {
+   "version": "advisor-1",
+   "root": "goal",
+   "nodes": {
+    "goal": {
+     "kind": "ask",
+     "id": "goal",
+     "fact": "goal",
+     "branches": [
+      {
+       "value": "compare",
+       "next": "factors"
+      },
+      {
+       "value": "calibrate",
+       "next": "calib_shape"
+      },
+      {
+       "value": "potency",
+       "next": "m_curve_potency"
+      },
+      {
+       "value": "relative_expression",
+       "next": "m_ddct"
+      },
+      {
+       "value": "screen",
+       "next": "m_doe_screen"
+      },
+      {
+       "value": "optimize",
+       "next": "h_optimize"
+      },
+      {
+       "value": "sample_size",
+       "next": "m_power"
+      },
+      {
+       "value": "monitor",
+       "next": "m_spc"
+      },
+      {
+       "value": "agreement",
+       "next": "h_agreement"
+      },
+      {
+       "value": "survival",
+       "next": "h_survival"
+      }
+     ]
+    },
+    "calib_shape": {
+     "kind": "ask",
+     "id": "calib_shape",
+     "fact": "calibShape",
+     "branches": [
+      {
+       "value": "linear",
+       "next": "m_linear"
+      },
+      {
+       "value": "sigmoidal",
+       "next": "m_curve_calib"
+      }
+     ]
+    },
+    "factors": {
+     "kind": "ask",
+     "id": "factors",
+     "fact": "nFactors",
+     "branches": [
+      {
+       "value": "1",
+       "next": "compare"
+      },
+      {
+       "value": "2",
+       "next": "tw_response"
+      },
+      {
+       "value": "3+",
+       "next": "levels"
+      }
+     ]
+    },
+    "compare": {
+     "kind": "subtree",
+     "id": "compare",
+     "tree": "compare"
+    },
+    "tw_response": {
+     "kind": "ask",
+     "id": "tw_response",
+     "fact": "response",
+     "branches": [
+      {
+       "value": "continuous",
+       "next": "tw_structure"
+      },
+      {
+       "value": "ordinal",
+       "next": "h_twoway_rank"
+      },
+      {
+       "value": "binary",
+       "next": "h_binary"
+      },
+      {
+       "value": "count_small",
+       "next": "h_counts"
+      },
+      {
+       "value": "time_to_event",
+       "next": "h_survival"
+      }
+     ]
+    },
+    "tw_structure": {
+     "kind": "ask",
+     "id": "tw_structure",
+     "fact": "structure",
+     "branches": [
+      {
+       "value": "independent",
+       "next": "m_twoway"
+      },
+      {
+       "value": "repeated",
+       "next": "h_twoway_mixed"
+      },
+      {
+       "value": "complete_block",
+       "next": "h_twoway_mixed"
+      },
+      {
+       "value": "incomplete_block",
+       "next": "h_twoway_mixed"
+      }
+     ]
+    },
+    "levels": {
+     "kind": "ask",
+     "id": "levels",
+     "fact": "factorLevels",
+     "branches": [
+      {
+       "value": "two_level",
+       "next": "m_doe_factors"
+      },
+      {
+       "value": "multi_level",
+       "next": "h_multilevel"
+      }
+     ]
+    },
+    "m_twoway": {
+     "kind": "mode",
+     "id": "m_twoway",
+     "mode": "twoway"
+    },
+    "m_curve_potency": {
+     "kind": "mode",
+     "id": "m_curve_potency",
+     "mode": "curve"
+    },
+    "m_curve_calib": {
+     "kind": "mode",
+     "id": "m_curve_calib",
+     "mode": "curve"
+    },
+    "m_linear": {
+     "kind": "mode",
+     "id": "m_linear",
+     "mode": "linear"
+    },
+    "m_ddct": {
+     "kind": "mode",
+     "id": "m_ddct",
+     "mode": "ddct"
+    },
+    "m_doe_screen": {
+     "kind": "mode",
+     "id": "m_doe_screen",
+     "mode": "doe"
+    },
+    "m_doe_factors": {
+     "kind": "mode",
+     "id": "m_doe_factors",
+     "mode": "doe"
+    },
+    "m_power": {
+     "kind": "mode",
+     "id": "m_power",
+     "mode": "power"
+    },
+    "m_spc": {
+     "kind": "mode",
+     "id": "m_spc",
+     "mode": "spc"
+    },
+    "h_optimize": {
+     "kind": "handoff",
+     "id": "h_optimize"
+    },
+    "h_agreement": {
+     "kind": "handoff",
+     "id": "h_agreement"
+    },
+    "h_survival": {
+     "kind": "handoff",
+     "id": "h_survival"
+    },
+    "h_twoway_rank": {
+     "kind": "handoff",
+     "id": "h_twoway_rank"
+    },
+    "h_twoway_mixed": {
+     "kind": "handoff",
+     "id": "h_twoway_mixed"
+    },
+    "h_multilevel": {
+     "kind": "handoff",
+     "id": "h_multilevel"
+    },
+    "h_binary": {
+     "kind": "handoff",
+     "id": "h_binary"
+    },
+    "h_counts": {
+     "kind": "handoff",
+     "id": "h_counts"
+    }
+   }
+  },
+  "domains": {
+   "goal": [
+    "compare",
+    "calibrate",
+    "potency",
+    "relative_expression",
+    "screen",
+    "optimize",
+    "sample_size",
+    "monitor",
+    "agreement",
+    "survival"
+   ],
+   "calibShape": [
+    "linear",
+    "sigmoidal"
+   ],
+   "nFactors": [
+    "1",
+    "2",
+    "3+"
+   ],
+   "factorLevels": [
+    "two_level",
+    "multi_level"
+   ]
+  },
+  "unsure": "?",
+  "unsureDefaults": {
+   "goal": "compare",
+   "calibShape": "sigmoidal",
+   "nFactors": "1",
+   "factorLevels": "two_level",
+   "response": "continuous",
+   "unitMatch": "same",
+   "structure": "independent",
+   "k": "2",
+   "question": "difference",
+   "comparisons": "all_pairs"
+  }
  }
 }

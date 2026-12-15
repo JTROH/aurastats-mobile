@@ -11,6 +11,7 @@ import {
   FACT_DOMAINS,
   FACT_KEYS,
   FACT_TEXT,
+  ADVISOR_HANDOFF_IDS,
   HANDOFF_TEXT,
   LEAF_TEXT,
   TEST_LABEL,
@@ -167,7 +168,8 @@ describe('Compare Groups decision tree: text', () => {
       expect(h?.where.length, n.id).toBeGreaterThan(0);
       expect(h?.exportHint, n.id).toBeTruthy();
     }
-    expect(Object.keys(HANDOFF_TEXT).sort()).toEqual(handoffs.map((n) => n.id).sort());
+    // HANDOFF_TEXT also holds the hand-offs only the Method Advisor reaches (tests/advisor.test.ts)
+    expect(Object.keys(HANDOFF_TEXT).sort()).toEqual([...handoffs.map((n) => n.id), ...ADVISOR_HANDOFF_IDS].sort());
     expect(Object.keys(LEAF_TEXT).sort()).toEqual(leaves.map((n) => n.id).sort());
   });
 
