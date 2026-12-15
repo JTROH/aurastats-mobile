@@ -14,6 +14,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { makeCell, makeColumnId } from '../core/csv';
+import { TREE_VERSION } from '../core/decision/tree';
 import { DEFAULT_POWER_CONFIG } from '../core/power';
 import { ensureLog, makeEvent } from '../core/stepLog';
 import type { AnalysisMode, DataColumn, ExperimentProject } from '../core/types';
@@ -230,6 +231,7 @@ export function createBlankProject(mode: AnalysisMode = 'group'): ExperimentProj
     powerConfig: mode === 'power' ? { ...DEFAULT_POWER_CONFIG } : undefined,
     ddctOptions: mode === 'ddct' ? { efficiencyTarget: 100, efficiencyRef: 100 } : undefined,
     log: [makeEvent('created', { source: 'blank', mode }, now)],
+    treeVersion: TREE_VERSION,
     createdAt: now,
     updatedAt: now,
   };

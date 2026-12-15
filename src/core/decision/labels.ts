@@ -15,6 +15,7 @@ export const TEST_LABEL: Record<GroupTestChoice, string> = {
   welch_control: 'Welch t vs control (Holm)',
   kruskal: "Kruskal-Wallis + Dunn's",
   rm_anova: 'Repeated-measures ANOVA',
+  rcbd: 'Randomized-block ANOVA',
   friedman: 'Friedman test',
 };
 

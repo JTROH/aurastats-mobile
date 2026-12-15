@@ -10,15 +10,19 @@ import {
   SlidersHorizontal,
   Target,
 } from 'lucide-react';
-import { ALPHA_CHOICES, allowedTests, ciPct, recommendTest, safeAlpha, testLabel } from '../core/hypothesis';
+import { evaluate, groupFacts, HANDOFF_TEXT, LEAF_TEXT } from '../core/decision';
+import { ALPHA_CHOICES, allowedTests, ciPct, safeAlpha, testLabel } from '../core/hypothesis';
 import type { AnalysisBundle } from '../core/pipeline';
 import { methodsAndResults } from '../core/report';
 import {
   DEFAULT_GROUP_OPTIONS,
+  isMatchedDesign,
   type BackCalcResult,
   type CurveOptions,
   type ExperimentProject,
   type GroupOptions,
+  type GroupQuestion,
+  type GroupResponse,
   type GroupTestChoice,
   type GuardrailItem,
   type LinearOptions,
@@ -222,7 +226,10 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
   const opts: GroupOptions = { ...optsRaw, alpha: safeAlpha(optsRaw.alpha) };
   const k = report?.groupNames.length ?? 0;
   const choices = allowedTests(opts.design, Math.max(2, k));
-  const rec = recommendTest(opts.design, opts.comparison, Math.max(2, k));
+  // The Auto label follows every design answer (response, wells, question), not only design and k
+  const autoOutcome = evaluate(groupFacts(opts, Math.max(2, k), project.groupOptions ?? {}).facts).outcome;
+  const autoLabel = autoOutcome.kind === 'leaf' ? testLabel(autoOutcome.test) : 'no test (another method)';
+  const autoReason = autoOutcome.kind === 'leaf' ? LEAF_TEXT[autoOutcome.id].reason : HANDOFF_TEXT[autoOutcome.id].why;
   const setOpts = (patch: Partial<GroupOptions>) => {
     const next = { ...opts, ...patch };
     // a test that no longer fits the design falls back to auto
@@ -231,6 +238,8 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
   };
   const res = report?.result ?? null;
   const isLog = opts.transform === 'log10';
+  const unequalWells = opts.unitMatch === 'subsampled_unequal' || opts.unitMatch === 'nested';
+  const handoff = report?.decision?.outcome.kind === 'handoff' ? report.decision.outcome : null;
   const names = report?.groupNames ?? [];
   const undefinedStat = Boolean(res?.undefinedReason);
 
@@ -239,7 +248,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
     k === 2 && names.length === 2
       ? isLog
         ? `Ratio ${names[0]} / ${names[1]} (geometric means)`
-        : opts.design === 'paired'
+        : isMatchedDesign(opts.design)
           ? `Mean paired difference ${names[0]} − ${names[1]}`
           : `Difference ${names[0]} − ${names[1]}`
       : '';
@@ -267,7 +276,35 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
           <Field label="Rows across columns are…">
             <select className="select-input" style={selectStyle} value={opts.design} onChange={(e) => setOpts({ design: e.target.value as GroupOptions['design'] })}>
               <option value="independent">Independent samples</option>
-              <option value="paired">Matched (same donor / plate / day)</option>
+              <option value="paired">Same subject, measured repeatedly</option>
+              <option value="block">Same plate / day block (order randomized)</option>
+            </select>
+          </Field>
+          <Field label="What did you measure?">
+            <select
+              className="select-input"
+              style={selectStyle}
+              value={opts.response ?? 'continuous'}
+              onChange={(e) => setOpts({ response: e.target.value as GroupResponse })}
+              aria-label="Response type"
+            >
+              <option value="continuous">A measured value</option>
+              <option value="ordinal">A score or rank</option>
+              <option value="binary">Yes / no per sample</option>
+              <option value="count_small">Small counts (0–20)</option>
+              <option value="time_to_event">Time to an event</option>
+            </select>
+          </Field>
+          <Field label="Question">
+            <select
+              className="select-input"
+              style={selectStyle}
+              value={opts.question ?? 'difference'}
+              onChange={(e) => setOpts({ question: e.target.value as GroupQuestion })}
+              aria-label="Question"
+            >
+              <option value="difference">Is there a difference?</option>
+              <option value="equivalence">Are they equivalent?</option>
             </select>
           </Field>
           <Field label="Comparisons of interest">
@@ -283,12 +320,24 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
             </select>
           </Field>
           <Field label="Wells per biological sample" hint="Consecutive rows averaged first">
-            <select className="select-input" style={selectStyle} value={opts.techReps} onChange={(e) => setOpts({ techReps: Number(e.target.value) })}>
+            <select
+              className="select-input"
+              style={selectStyle}
+              value={unequalWells ? 'unequal' : opts.techReps}
+              onChange={(e) =>
+                setOpts(
+                  e.target.value === 'unequal'
+                    ? { techReps: 1, unitMatch: 'subsampled_unequal' }
+                    : { techReps: Number(e.target.value), unitMatch: undefined }
+                )
+              }
+            >
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <option key={n} value={n}>
                   {n === 1 ? '1 (rows = biological reps)' : `${n} wells each`}
                 </option>
               ))}
+              <option value="unequal">Unequal or nested</option>
             </select>
           </Field>
           <Field label="Significance level (α)" hint={`CIs are ${ciPctPost}% (1 − α)`}>
@@ -316,12 +365,12 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
             >
               {choices.map((t) => (
                 <option key={t} value={t}>
-                  {t === 'auto' ? `Auto: ${testLabel(rec.test)}` : testLabel(t)}
+                  {t === 'auto' ? `Auto: ${autoLabel}` : testLabel(t)}
                 </option>
               ))}
             </select>
           </Field>
-          {project.testChoice === 'tost' && (
+          {(project.testChoice === 'tost' || (project.testChoice === 'auto' && report?.effectiveTest === 'tost')) && (
             <Field label={isLog ? 'Equivalence margin (ratio, e.g. 1.25)' : 'Equivalence margin (± units)'}>
               <input
                 className="text-input"
@@ -336,7 +385,7 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
         </div>
         {!report?.decision && (
           <div className="helper-text" style={{ marginTop: 8 }}>
-            {project.testChoice === 'auto' ? rec.reason : `Recommended for this design: ${testLabel(rec.test)}. ${rec.reason}`}
+            {project.testChoice === 'auto' ? autoReason : `Recommended for this design: ${autoLabel}. ${autoReason}`}
           </div>
         )}
       </div>
@@ -515,7 +564,9 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
           </>
         ) : (
           <div className="helper-text" style={{ padding: '12px 0' }}>
-            Enter values in at least 2 columns (n ≥ 2 each after averaging technical replicates) to run the comparison.
+            {handoff
+              ? `Not analysed here. This design needs ${handoff.method}. "Why this test?" says where to run it.`
+              : 'Enter values in at least 2 columns (n ≥ 2 each after averaging technical replicates) to run the comparison.'}
           </div>
         )}
       </div>

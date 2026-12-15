@@ -1,0 +1,646 @@
+{
+ "tree": {
+  "version": "compare-2",
+  "root": "response",
+  "nodes": {
+   "response": {
+    "kind": "ask",
+    "id": "response",
+    "fact": "response",
+    "branches": [
+     {
+      "value": "continuous",
+      "next": "c_unit"
+     },
+     {
+      "value": "ordinal",
+      "next": "o_unit"
+     },
+     {
+      "value": "binary",
+      "next": "h_binary"
+     },
+     {
+      "value": "count_small",
+      "next": "h_counts"
+     },
+     {
+      "value": "time_to_event",
+      "next": "h_survival"
+     }
+    ]
+   },
+   "c_unit": {
+    "kind": "ask",
+    "id": "c_unit",
+    "fact": "unitMatch",
+    "branches": [
+     {
+      "value": "same",
+      "next": "c_structure"
+     },
+     {
+      "value": "subsampled_equal",
+      "next": "c_structure"
+     },
+     {
+      "value": "subsampled_unequal",
+      "next": "h_mixed_unit"
+     },
+     {
+      "value": "nested",
+      "next": "h_mixed_unit"
+     }
+    ]
+   },
+   "c_structure": {
+    "kind": "ask",
+    "id": "c_structure",
+    "fact": "structure",
+    "branches": [
+     {
+      "value": "independent",
+      "next": "c_ind_k"
+     },
+     {
+      "value": "repeated",
+      "next": "c_rep_k"
+     },
+     {
+      "value": "complete_block",
+      "next": "c_blk_k"
+     },
+     {
+      "value": "incomplete_block",
+      "next": "h_incomplete_block"
+     }
+    ]
+   },
+   "c_ind_k": {
+    "kind": "ask",
+    "id": "c_ind_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "c_ind_q2"
+     },
+     {
+      "value": "3+",
+      "next": "c_ind_q3"
+     }
+    ]
+   },
+   "c_ind_q2": {
+    "kind": "ask",
+    "id": "c_ind_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "welch_t"
+     },
+     {
+      "value": "equivalence",
+      "next": "tost_ind"
+     }
+    ]
+   },
+   "c_ind_q3": {
+    "kind": "ask",
+    "id": "c_ind_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "c_ind_comparisons"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_many"
+     }
+    ]
+   },
+   "c_rep_k": {
+    "kind": "ask",
+    "id": "c_rep_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "c_rep_q2"
+     },
+     {
+      "value": "3+",
+      "next": "c_rep_q3"
+     }
+    ]
+   },
+   "c_rep_q2": {
+    "kind": "ask",
+    "id": "c_rep_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "paired_t"
+     },
+     {
+      "value": "equivalence",
+      "next": "tost_paired"
+     }
+    ]
+   },
+   "c_rep_q3": {
+    "kind": "ask",
+    "id": "c_rep_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "rm_anova"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_many"
+     }
+    ]
+   },
+   "c_blk_k": {
+    "kind": "ask",
+    "id": "c_blk_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "c_blk_q2"
+     },
+     {
+      "value": "3+",
+      "next": "c_blk_q3"
+     }
+    ]
+   },
+   "c_blk_q2": {
+    "kind": "ask",
+    "id": "c_blk_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "block_paired_t"
+     },
+     {
+      "value": "equivalence",
+      "next": "tost_block"
+     }
+    ]
+   },
+   "c_blk_q3": {
+    "kind": "ask",
+    "id": "c_blk_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "rcbd"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_many"
+     }
+    ]
+   },
+   "o_unit": {
+    "kind": "ask",
+    "id": "o_unit",
+    "fact": "unitMatch",
+    "branches": [
+     {
+      "value": "same",
+      "next": "o_structure"
+     },
+     {
+      "value": "subsampled_equal",
+      "next": "o_structure"
+     },
+     {
+      "value": "subsampled_unequal",
+      "next": "h_mixed_unit"
+     },
+     {
+      "value": "nested",
+      "next": "h_mixed_unit"
+     }
+    ]
+   },
+   "o_structure": {
+    "kind": "ask",
+    "id": "o_structure",
+    "fact": "structure",
+    "branches": [
+     {
+      "value": "independent",
+      "next": "o_ind_k"
+     },
+     {
+      "value": "repeated",
+      "next": "o_rep_k"
+     },
+     {
+      "value": "complete_block",
+      "next": "o_blk_k"
+     },
+     {
+      "value": "incomplete_block",
+      "next": "h_incomplete_block"
+     }
+    ]
+   },
+   "o_ind_k": {
+    "kind": "ask",
+    "id": "o_ind_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "o_ind_q2"
+     },
+     {
+      "value": "3+",
+      "next": "o_ind_q3"
+     }
+    ]
+   },
+   "o_ind_q2": {
+    "kind": "ask",
+    "id": "o_ind_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "mann_whitney"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "o_ind_q3": {
+    "kind": "ask",
+    "id": "o_ind_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "kruskal"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "o_rep_k": {
+    "kind": "ask",
+    "id": "o_rep_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "o_rep_q2"
+     },
+     {
+      "value": "3+",
+      "next": "o_rep_q3"
+     }
+    ]
+   },
+   "o_rep_q2": {
+    "kind": "ask",
+    "id": "o_rep_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "wilcoxon_rep"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "o_rep_q3": {
+    "kind": "ask",
+    "id": "o_rep_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "friedman_rep"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "o_blk_k": {
+    "kind": "ask",
+    "id": "o_blk_k",
+    "fact": "k",
+    "branches": [
+     {
+      "value": "2",
+      "next": "o_blk_q2"
+     },
+     {
+      "value": "3+",
+      "next": "o_blk_q3"
+     }
+    ]
+   },
+   "o_blk_q2": {
+    "kind": "ask",
+    "id": "o_blk_q2",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "wilcoxon_blk"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "o_blk_q3": {
+    "kind": "ask",
+    "id": "o_blk_q3",
+    "fact": "question",
+    "branches": [
+     {
+      "value": "difference",
+      "next": "friedman_blk"
+     },
+     {
+      "value": "equivalence",
+      "next": "h_equiv_rank"
+     }
+    ]
+   },
+   "c_ind_comparisons": {
+    "kind": "ask",
+    "id": "c_ind_comparisons",
+    "fact": "comparisons",
+    "branches": [
+     {
+      "value": "all_pairs",
+      "next": "welch_anova"
+     },
+     {
+      "value": "vs_control",
+      "next": "dunnett"
+     }
+    ]
+   },
+   "welch_t": {
+    "kind": "leaf",
+    "id": "welch_t",
+    "test": "welch",
+    "menu": [
+     "welch",
+     "unpaired",
+     "mann_whitney",
+     "tost"
+    ]
+   },
+   "tost_ind": {
+    "kind": "leaf",
+    "id": "tost_ind",
+    "test": "tost",
+    "menu": [
+     "welch",
+     "unpaired",
+     "mann_whitney",
+     "tost"
+    ]
+   },
+   "welch_anova": {
+    "kind": "leaf",
+    "id": "welch_anova",
+    "test": "welch_anova",
+    "menu": [
+     "welch_anova",
+     "anova",
+     "dunnett",
+     "welch_control",
+     "kruskal"
+    ]
+   },
+   "dunnett": {
+    "kind": "leaf",
+    "id": "dunnett",
+    "test": "dunnett",
+    "menu": [
+     "welch_anova",
+     "anova",
+     "dunnett",
+     "welch_control",
+     "kruskal"
+    ]
+   },
+   "paired_t": {
+    "kind": "leaf",
+    "id": "paired_t",
+    "test": "paired",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rm_anova"
+    ]
+   },
+   "tost_paired": {
+    "kind": "leaf",
+    "id": "tost_paired",
+    "test": "tost",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rm_anova"
+    ]
+   },
+   "rm_anova": {
+    "kind": "leaf",
+    "id": "rm_anova",
+    "test": "rm_anova",
+    "menu": [
+     "rm_anova",
+     "friedman"
+    ]
+   },
+   "block_paired_t": {
+    "kind": "leaf",
+    "id": "block_paired_t",
+    "test": "paired",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rcbd"
+    ]
+   },
+   "tost_block": {
+    "kind": "leaf",
+    "id": "tost_block",
+    "test": "tost",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rcbd"
+    ]
+   },
+   "rcbd": {
+    "kind": "leaf",
+    "id": "rcbd",
+    "test": "rcbd",
+    "menu": [
+     "rcbd",
+     "rm_anova",
+     "friedman"
+    ]
+   },
+   "mann_whitney": {
+    "kind": "leaf",
+    "id": "mann_whitney",
+    "test": "mann_whitney",
+    "menu": [
+     "welch",
+     "unpaired",
+     "mann_whitney",
+     "tost"
+    ]
+   },
+   "kruskal": {
+    "kind": "leaf",
+    "id": "kruskal",
+    "test": "kruskal",
+    "menu": [
+     "welch_anova",
+     "anova",
+     "dunnett",
+     "welch_control",
+     "kruskal"
+    ]
+   },
+   "wilcoxon_rep": {
+    "kind": "leaf",
+    "id": "wilcoxon_rep",
+    "test": "wilcoxon",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rm_anova"
+    ]
+   },
+   "friedman_rep": {
+    "kind": "leaf",
+    "id": "friedman_rep",
+    "test": "friedman",
+    "menu": [
+     "rm_anova",
+     "friedman"
+    ]
+   },
+   "wilcoxon_blk": {
+    "kind": "leaf",
+    "id": "wilcoxon_blk",
+    "test": "wilcoxon",
+    "menu": [
+     "paired",
+     "wilcoxon",
+     "tost",
+     "rcbd"
+    ]
+   },
+   "friedman_blk": {
+    "kind": "leaf",
+    "id": "friedman_blk",
+    "test": "friedman",
+    "menu": [
+     "rcbd",
+     "rm_anova",
+     "friedman"
+    ]
+   },
+   "h_binary": {
+    "kind": "handoff",
+    "id": "h_binary"
+   },
+   "h_counts": {
+    "kind": "handoff",
+    "id": "h_counts"
+   },
+   "h_survival": {
+    "kind": "handoff",
+    "id": "h_survival"
+   },
+   "h_mixed_unit": {
+    "kind": "handoff",
+    "id": "h_mixed_unit"
+   },
+   "h_incomplete_block": {
+    "kind": "handoff",
+    "id": "h_incomplete_block"
+   },
+   "h_equiv_many": {
+    "kind": "handoff",
+    "id": "h_equiv_many"
+   },
+   "h_equiv_rank": {
+    "kind": "handoff",
+    "id": "h_equiv_rank"
+   }
+  }
+ },
+ "domains": {
+  "response": [
+   "continuous",
+   "ordinal",
+   "binary",
+   "count_small",
+   "time_to_event"
+  ],
+  "unitMatch": [
+   "same",
+   "subsampled_equal",
+   "subsampled_unequal",
+   "nested"
+  ],
+  "structure": [
+   "independent",
+   "repeated",
+   "complete_block",
+   "incomplete_block"
+  ],
+  "k": [
+   "2",
+   "3+"
+  ],
+  "question": [
+   "difference",
+   "equivalence"
+  ],
+  "comparisons": [
+   "all_pairs",
+   "vs_control"
+  ]
+ }
+}

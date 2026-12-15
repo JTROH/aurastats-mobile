@@ -15,7 +15,7 @@
 import { analyzeGroupData, ciPct, safeAlpha } from './hypothesis';
 import { extractRowAligned, parseNumericCell, type DecimalMode } from './numeric';
 import type { AnalysisBundle } from './pipeline';
-import { DEFAULT_GROUP_OPTIONS, type ExperimentProject, type GroupOptions } from './types';
+import { DEFAULT_GROUP_OPTIONS, isMatchedDesign, type ExperimentProject, type GroupOptions } from './types';
 
 type Cell = string | number | boolean | null;
 interface Tidy {
@@ -205,7 +205,7 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     'd = d.groupby(["group", "bio_rep"], sort=False, as_index=False)["value"].mean()',
     isLog ? 'd["y"] = np.log10(d["value"])  # analysis on log10 scale; differences back-transform to ratios' : 'd["y"] = d["value"]'
   );
-  if (o.design === 'paired') {
+  if (isMatchedDesign(o.design)) {
     L.push(
       'names = list(dict.fromkeys(d["group"]))',
       'wide = d.pivot(index="bio_rep", columns="group", values="y")[names].dropna()  # complete rows only',
@@ -253,7 +253,7 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       const hi = isLog ? `np.log10(${m})` : `${m}`;
       L.push(
         'from statsmodels.stats.weightstats import ttost_ind, ttost_paired',
-        o.design === 'paired'
+        isMatchedDesign(o.design)
           ? `p, lower, upper = ttost_paired(cols[0], cols[1], ${lo}, ${hi})`
           : `p, lower, upper = ttost_ind(cols[0], cols[1], ${lo}, ${hi}, usevar="unequal")`,
         'print("TOST p =", p, "| lower:", lower, "| upper:", upper)',
@@ -323,6 +323,45 @@ function pythonGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     case 'friedman':
       L.push('print(stats.friedmanchisquare(*cols))');
       break;
+    case 'rcbd':
+      L.push(
+        'import statsmodels.formula.api as smf',
+        'from statsmodels.stats.anova import anova_lm',
+        '# Randomized-block ANOVA: additive model group + block (rows = blocks); no sphericity correction',
+        'long = wide.reset_index().melt(id_vars="bio_rep", var_name="group", value_name="y")',
+        'fit = smf.ols("y ~ C(group) + C(bio_rep)", data=long).fit()',
+        'print(anova_lm(fit))',
+        'mse, dfe, b, k = fit.mse_resid, fit.df_resid, len(wide), len(cols)',
+        'means = [c.mean() for c in cols]'
+      );
+      if (vsControl) {
+        L.push(
+          "# Dunnett vs the first column on the block-adjusted error (multivariate t, equal n: correlation 0.5)",
+          'from scipy.stats import multivariate_t',
+          'm = k - 1; corr = np.full((m, m), 0.5); np.fill_diagonal(corr, 1.0)',
+          'mvt = multivariate_t(shape=corr, df=dfe, seed=1)',
+          'p_adj = lambda t: 1 - mvt.cdf(np.full(m, abs(t)), lower_limit=np.full(m, -abs(t)), maxpts=2_000_000)',
+          'from scipy.optimize import brentq',
+          'crit = brentq(lambda c: p_adj(c) - alpha, 0.5, 20, xtol=1e-8)',
+          'se = np.sqrt(2 * mse / b)',
+          'for j in range(1, k):',
+          '    diff = means[j] - means[0]',
+          `    print(f"{names[j]} vs {names[0]}: ${effLabel} {${back}diff:.6g} [{${back}(diff - crit * se):.6g}, {${back}(diff + crit * se):.6g}], t={diff / se:.4f}, adj p={p_adj(diff / se):.4g}")`
+        );
+      } else {
+        L.push(
+          '# Tukey HSD on the block-adjusted error',
+          'se = np.sqrt(mse / b); qc = stats.studentized_range.ppf(1 - alpha, k, dfe)',
+          'for i in range(k):',
+          '    for j in range(i + 1, k):',
+          '        diff = means[i] - means[j]',
+          `        print(f"{names[i]} vs {names[j]}: ${effLabel} {${back}diff:.6g} [{${back}(diff - qc * se):.6g}, {${back}(diff + qc * se):.6g}], adj p={stats.studentized_range.sf(abs(diff) / se, k, dfe):.4g}")`
+        );
+      }
+      break;
+  }
+  if (rep?.decision?.outcome.kind === 'handoff') {
+    L.push('', `# Not analysed: this design needs ${rep.decision.outcome.method}.`, ...rep.decision.outcome.where.map((w) => `# ${w}`));
   }
   if (test === 'welch_anova' && vsControl) {
     L.push(
@@ -580,7 +619,8 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
   const res = rep?.result;
   const isLog = o.transform === 'log10';
   const vsControl = o.comparison === 'vs_control';
-  const pkgs = test === 'welch_anova' ? ['rstatix'] : test === 'dunnett' ? ['multcomp'] : test === 'rm_anova' ? ['rstatix'] : [];
+  const pkgs =
+    test === 'welch_anova' ? ['rstatix'] : test === 'dunnett' || (test === 'rcbd' && vsControl) ? ['multcomp'] : test === 'rm_anova' ? ['rstatix'] : [];
   const L = rHeader(p, pkgs);
   L.push(`alpha <- ${alpha}  # significance level; CIs are ${ciPct(conf)}% (1 - alpha)`);
   L.push(
@@ -590,7 +630,7 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     'lv <- unique(df$group[df$group %in% d$group]); d$group <- factor(d$group, levels = lv)',
     isLog ? 'd$y <- log10(d$value)  # log scale: differences back-transform to ratios' : 'd$y <- d$value'
   );
-  if (o.design === 'paired') {
+  if (isMatchedDesign(o.design)) {
     L.push(
       'wide <- reshape(d[, c("bio_rep", "group", "y")], idvar = "bio_rep", timevar = "group", direction = "wide")',
       'wide <- wide[complete.cases(wide), ]; cols <- lapply(levels(d$group), function(g) wide[[paste0("y.", g)]])'
@@ -618,7 +658,7 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       const m = o.tostMargin ?? NaN;
       const lo = isLog ? `-log10(${m})` : `${-m}`;
       const hi = isLog ? `log10(${m})` : `${m}`;
-      const paired = o.design === 'paired' ? 'TRUE' : 'FALSE';
+      const paired = isMatchedDesign(o.design) ? 'TRUE' : 'FALSE';
       L.push(
         `lower <- t.test(cols[[1]], cols[[2]], mu = ${lo}, alternative = "greater", paired = ${paired}, var.equal = FALSE)`,
         `upper <- t.test(cols[[1]], cols[[2]], mu = ${hi}, alternative = "less", paired = ${paired}, var.equal = FALSE)`,
@@ -661,6 +701,16 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
     case 'friedman':
       L.push('print(friedman.test(do.call(cbind, cols)))');
       break;
+    case 'rcbd':
+      L.push(
+        '# Randomized-block ANOVA: additive model group + block (rows = blocks); no sphericity correction',
+        'long <- data.frame(block = factor(rep(seq_along(cols[[1]]), length(cols))), group = factor(rep(levels(d$group), each = length(cols[[1]])), levels = levels(d$group)), y = unlist(cols))',
+        'fit <- aov(y ~ group + block, data = long); print(summary(fit))',
+        vsControl
+          ? `dn <- glht(fit, linfct = mcp(group = "Dunnett")); print(summary(dn)); print(confint(dn, level = ${conf}))  # Dunnett on the block-adjusted error`
+          : `print(TukeyHSD(fit, "group", conf.level = ${conf}))  # Tukey HSD on the block-adjusted error`
+      );
+      break;
     case 'welch_control':
       L.push('print(oneway.test(y ~ group, data = d, var.equal = FALSE))');
       break;
@@ -670,6 +720,9 @@ function rGroup(p: ExperimentProject, bundle: AnalysisBundle): string {
       'pp <- sapply(2:length(cols), function(i) t.test(cols[[i]], cols[[1]], var.equal = FALSE)$p.value)',
       'print(data.frame(comparison = paste(names(cols)[-1], "vs", names(cols)[1]), p = pp, p.holm = p.adjust(pp, "holm")))'
     );
+  }
+  if (rep?.decision?.outcome.kind === 'handoff') {
+    L.push(`# Not analysed: this design needs ${rep.decision.outcome.method}.`, ...rep.decision.outcome.where.map((w) => `# ${w}`));
   }
   if (res && Number.isFinite(res.pValue)) L.push('', `# AuraStats result: ${res.testName}, p = ${res.pValue.toPrecision(6)}`);
   return L.filter((x) => x !== '').join('\n');

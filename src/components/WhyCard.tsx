@@ -54,6 +54,20 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
       <div className="helper-text" style={{ marginTop: 4 }}>
         {trace.reason}
       </div>
+      {trace.outcome.kind === 'handoff' && (
+        <div className="guardrail-item warn why-handoff" style={{ marginTop: 8, marginBottom: 0 }}>
+          <div className="guardrail-title">Use {trace.outcome.method}</div>
+          <div className="guardrail-detail">
+            AuraStats does not run this method. Where to run it:
+            <ul className="why-list">
+              {trace.outcome.where.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+            <div style={{ marginTop: 6 }}>{trace.outcome.exportHint}</div>
+          </div>
+        </div>
+      )}
       {trace.overrideText && (
         <div className="guardrail-item" style={{ marginTop: 8, marginBottom: 0 }}>
           <div className="guardrail-title">You picked a different test</div>
@@ -78,12 +92,13 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
               ))}
               <li>
                 <div>
-                  <span className="why-question">Result</span> <strong>{trace.testName}</strong>
+                  <span className="why-question">{trace.outcome.kind === 'handoff' ? 'Hand-off' : 'Result'}</span> <strong>{trace.testName}</strong>
                 </div>
               </li>
             </ol>
           </div>
 
+          {trace.modifiers.length > 0 && (
           <div className="why-section">
             <div className="metric-label">Settings that shape the result, not the test</div>
             <ul className="why-list">
@@ -92,6 +107,7 @@ export const WhyCard: React.FC<{ trace: DecisionTrace; guardrails: GuardrailItem
               ))}
             </ul>
           </div>
+          )}
 
           {trace.notes.length > 0 && (
             <div className="why-section">

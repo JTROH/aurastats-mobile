@@ -12,6 +12,13 @@ export function parityCases(): { name: string; p: ExperimentProject }[] {
   for (const t of tests) cases.push({ name: `grp_${t}`, p: { ...grp, testChoice: t } });
   cases.push({ name: 'grp_log_ctrl_kruskal', p: { ...grp, testChoice: 'kruskal', groupOptions: { design: 'independent', comparison: 'vs_control', transform: 'log10', techReps: 1, alpha: 0.05 } } });
   cases.push({ name: 'grp_paired_rm', p: { ...grp, testChoice: 'rm_anova', groupOptions: { design: 'paired', comparison: 'all_pairs', transform: 'none', techReps: 1, alpha: 0.05 } } });
+  for (const [nm, comparison, transform] of [
+    ['grp_block_rcbd', 'all_pairs', 'none'],
+    ['grp_block_rcbd_ctrl', 'vs_control', 'none'],
+    ['grp_block_rcbd_log', 'all_pairs', 'log10'],
+  ] as const) {
+    cases.push({ name: nm, p: { ...grp, testChoice: 'auto', groupOptions: { design: 'block', comparison, transform, techReps: 1, alpha: 0.05 } } });
+  }
   cases.push({ name: 'grp_paired_friedman', p: { ...grp, testChoice: 'friedman', groupOptions: { design: 'paired', comparison: 'all_pairs', transform: 'none', techReps: 1, alpha: 0.05 } } });
   const two = { ...grp, columns: grp.columns.slice(0, 2) };
   for (const t of ['welch', 'unpaired', 'mann_whitney'] as GroupTestChoice[]) cases.push({ name: `two_${t}`, p: { ...two, testChoice: t } });
