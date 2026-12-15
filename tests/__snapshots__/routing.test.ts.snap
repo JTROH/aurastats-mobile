@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Compare Groups routing (phase 0 lock) > the reason text shown under the design card is unchanged 1`] = `
+{
+  "independent|all_pairs|2": "Two independent groups → Welch's t-test. It does not assume equal variances and loses almost nothing when they are equal, so it is the default (no normality or variance pre-test needed).",
+  "independent|all_pairs|3": "3+ independent groups, all pairs → Welch's ANOVA + Games-Howell. Robust to unequal variances and unequal n, which are the norm at the bench.",
+  "independent|all_pairs|6": "3+ independent groups, all pairs → Welch's ANOVA + Games-Howell. Robust to unequal variances and unequal n, which are the norm at the bench.",
+  "independent|vs_control|2": "Two independent groups → Welch's t-test. It does not assume equal variances and loses almost nothing when they are equal, so it is the default (no normality or variance pre-test needed).",
+  "independent|vs_control|3": "Every group compared with the first column (control) → Dunnett's test, which spends the error rate only on the comparisons you care about.",
+  "independent|vs_control|6": "Every group compared with the first column (control) → Dunnett's test, which spends the error rate only on the comparisons you care about.",
+  "paired|all_pairs|2": "Matched rows, 2 conditions → paired t-test on the within-row differences.",
+  "paired|all_pairs|3": "Matched rows (subjects / days / plates), 3+ conditions → repeated-measures ANOVA with Greenhouse-Geisser correction; Holm-adjusted paired comparisons.",
+  "paired|all_pairs|6": "Matched rows (subjects / days / plates), 3+ conditions → repeated-measures ANOVA with Greenhouse-Geisser correction; Holm-adjusted paired comparisons.",
+  "paired|vs_control|2": "Matched rows, 2 conditions → paired t-test on the within-row differences.",
+  "paired|vs_control|3": "Matched rows (subjects / days / plates), 3+ conditions → repeated-measures ANOVA with Greenhouse-Geisser correction; Holm-adjusted paired comparisons.",
+  "paired|vs_control|6": "Matched rows (subjects / days / plates), 3+ conditions → repeated-measures ANOVA with Greenhouse-Geisser correction; Holm-adjusted paired comparisons.",
+}
+`;
