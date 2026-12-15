@@ -44,7 +44,7 @@ function baseMethodsAndResults(p: ExperimentProject, b: AnalysisBundle): { metho
       const exclusions = exList.length
         ? ` ${exList.length} value${exList.length > 1 ? 's were' : ' was'} excluded before analysis (${reasons}); with ${exList.length > 1 ? 'them' : 'it'} restored, ${pTxt(r.sensitivityP)}.`
         : ' No values were excluded.';
-      const methods = `${unit}${scale} Groups were compared with ${res.testName}${res.postHocMethod ? ` followed by ${res.postHocMethod}` : ''}${res.pMethod ? ` (${res.pMethod} p-values)` : ''}, two-sided, α = ${o.alpha}. Analyses were run in AuraStats Bench; the exported Python/R script reproduces them.${exclusions}`;
+      const methods = `${unit}${scale} Groups were compared with ${res.testName}${res.postHocMethod ? ` followed by ${res.postHocMethod}` : ''}${res.pMethod ? ` (${res.pMethod} p-values)` : ''}, two-sided, α = ${o.alpha}.${r.decision ? ` ${r.decision.justification}` : ''} Analyses were run in AuraStats Bench; the exported Python/R script reproduces them.${exclusions}`;
       const n = r.groupNames.map((g, i) => `${g} n = ${r.nUsed[i]}`).join(', ');
       let results: string;
       if (res.undefinedReason) {

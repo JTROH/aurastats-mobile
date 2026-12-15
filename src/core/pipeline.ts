@@ -117,7 +117,7 @@ export function runAnalysis(p: ExperimentProject | undefined): AnalysisBundle {
     case 'group': {
       const data = extractRowAligned(p.columns, mode);
       out.data = data;
-      out.group = analyzeGroupData(data, { ...DEFAULT_GROUP_OPTIONS, ...(p.groupOptions ?? {}) }, p.testChoice);
+      out.group = analyzeGroupData(data, { ...DEFAULT_GROUP_OPTIONS, ...(p.groupOptions ?? {}) }, p.testChoice, p.groupOptions ?? {});
       break;
     }
     case 'curve':

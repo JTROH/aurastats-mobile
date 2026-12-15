@@ -1,3 +1,4 @@
+import type { DecisionTrace } from './decision/evaluate';
 import type { LockedPlan } from './planLock';
 import type { LogEvent } from './stepLog';
 
@@ -228,6 +229,8 @@ export interface AnovaTableRow {
 
 export interface GuardrailItem {
   level: 'pass' | 'warn' | 'info';
+  /** Which kind of check this is, so the list can be grouped (Compare Groups sets it) */
+  topic?: 'design' | 'assumption' | 'data';
   title: string;
   detail: string;
 }
@@ -256,6 +259,8 @@ export interface GroupAnalysisReport {
   techRepSummary?: { techSD: number; techCV: number; bioSD: number; nBio: number[] } | null;
   /** p-value when user-excluded points are put back */
   sensitivityP?: number | null;
+  /** Why this test: the decision-tree path, checks context and what would change it (null when nothing ran) */
+  decision?: DecisionTrace | null;
 }
 
 export interface CurveOptions {

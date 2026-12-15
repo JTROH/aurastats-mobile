@@ -35,6 +35,7 @@ import {
   wilcoxonExactCDF,
   zTwoSidedP,
 } from './distributions';
+import { buildTrace, COMPARE_TREE, evaluate, groupFacts, kBand, LEAF_TEXT, testLabel } from './decision';
 import { columnNumbers, describeIssues, type RowAlignedData } from './numeric';
 import {
   DEFAULT_GROUP_OPTIONS,
@@ -799,48 +800,25 @@ export function friedmanTest(matrix: number[][], names: string[]): HypothesisTes
 // Orchestration
 // ---------------------------------------------------------------------------
 
-const TEST_LABEL: Record<GroupTestChoice, string> = {
-  auto: 'Auto',
-  welch: "Welch's t-test",
-  unpaired: "Student's t-test",
-  paired: 'Paired t-test',
-  mann_whitney: 'Mann-Whitney U',
-  wilcoxon: 'Wilcoxon signed-rank',
-  tost: 'Equivalence (TOST)',
-  welch_anova: "Welch's ANOVA + Games-Howell",
-  anova: 'One-way ANOVA + Tukey',
-  dunnett: "ANOVA + Dunnett's vs control",
-  welch_control: 'Welch t vs control (Holm)',
-  kruskal: "Kruskal-Wallis + Dunn's",
-  rm_anova: 'Repeated-measures ANOVA',
-  friedman: 'Friedman test',
-};
+export { testLabel };
 
-export function testLabel(t: GroupTestChoice): string {
-  return TEST_LABEL[t];
-}
+/*
+ * Routing lives in the decision tree (src/core/decision). These two functions are thin wrappers
+ * kept for their callers; tests/routing.test.ts locks their output.
+ */
 
-/** Which tests make sense for a given design and number of groups */
+const structureOf = (design: GroupOptions['design']) => (design === 'paired' ? 'repeated' : 'independent');
+
+/** Which tests make sense for a given design and number of groups (the leaf's manual menu) */
 export function allowedTests(design: GroupOptions['design'], k: number): GroupTestChoice[] {
-  if (design === 'paired') {
-    return k === 2 ? ['auto', 'paired', 'wilcoxon', 'tost', 'rm_anova'] : ['auto', 'rm_anova', 'friedman'];
-  }
-  return k === 2
-    ? ['auto', 'welch', 'unpaired', 'mann_whitney', 'tost']
-    : ['auto', 'welch_anova', 'anova', 'dunnett', 'welch_control', 'kruskal'];
+  // The menu does not depend on the comparison (tests/decision.test.ts checks this), so any value works
+  const { leaf } = evaluate({ structure: structureOf(design), k: kBand(k), comparisons: 'all_pairs' }, COMPARE_TREE);
+  return ['auto', ...leaf.menu];
 }
 
 export function recommendTest(design: GroupOptions['design'], comparison: GroupOptions['comparison'], k: number): { test: GroupTestChoice; reason: string } {
-  if (design === 'paired') {
-    return k === 2
-      ? { test: 'paired', reason: 'Matched rows, 2 conditions → paired t-test on the within-row differences.' }
-      : { test: 'rm_anova', reason: 'Matched rows (subjects / days / plates), 3+ conditions → repeated-measures ANOVA with Greenhouse-Geisser correction; Holm-adjusted paired comparisons.' };
-  }
-  if (k === 2) return { test: 'welch', reason: "Two independent groups → Welch's t-test. It does not assume equal variances and loses almost nothing when they are equal, so it is the default (no normality or variance pre-test needed)." };
-  if (comparison === 'vs_control') {
-    return { test: 'dunnett', reason: `Every group compared with the first column (control) → Dunnett's test, which spends the error rate only on the comparisons you care about.` };
-  }
-  return { test: 'welch_anova', reason: "3+ independent groups, all pairs → Welch's ANOVA + Games-Howell. Robust to unequal variances and unequal n, which are the norm at the bench." };
+  const { leaf } = evaluate({ structure: structureOf(design), k: kBand(k), comparisons: comparison }, COMPARE_TREE);
+  return { test: leaf.test, reason: LEAF_TEXT[leaf.id].reason };
 }
 
 interface PreparedData {
@@ -997,7 +975,9 @@ function backTransform(res: HypothesisTestResult | null, transform: GroupOptions
 export function analyzeGroupData(
   data: RowAlignedData,
   options: Partial<GroupOptions> = {},
-  selectedTest: GroupTestChoice = 'auto'
+  selectedTest: GroupTestChoice = 'auto',
+  /** Settings the scientist set (project.groupOptions), so the trace can tell them from defaults */
+  declared: Partial<GroupOptions> = options
 ): GroupAnalysisReport {
   const merged: GroupOptions = { ...DEFAULT_GROUP_OPTIONS, ...options };
   const opts: GroupOptions = { ...merged, alpha: safeAlpha(merged.alpha) };
@@ -1012,6 +992,7 @@ export function analyzeGroupData(
     const censored = data.issues.filter((i) => i.status === 'censored').length;
     guardrails.push({
       level: 'warn',
+      topic: 'data',
       title: `${data.issues.length} cell${data.issues.length > 1 ? 's' : ''} could not be used${censored ? ` (${censored} censored, e.g. <LOD)` : ''}`,
       detail:
         describeIssues(data.issues, data.names) +
@@ -1044,14 +1025,15 @@ export function analyzeGroupData(
     analysedGroups: d.groups,
     techRepSummary: d.techRep,
     sensitivityP: null,
+    decision: null,
   });
 
   if (k < 2) {
-    guardrails.push({ level: 'info', title: 'Add at least 2 groups', detail: 'Enter, paste, or scan numeric values into at least two columns.' });
+    guardrails.push({ level: 'info', topic: 'data', title: 'Add at least 2 groups', detail: 'Enter, paste, or scan numeric values into at least two columns.' });
     return emptyReport('Need at least 2 groups');
   }
   if (d.logError) {
-    guardrails.push({ level: 'warn', title: 'Log transform not possible', detail: d.logError });
+    guardrails.push({ level: 'warn', topic: 'data', title: 'Log transform not possible', detail: d.logError });
     return emptyReport(d.logError);
   }
 
@@ -1060,12 +1042,13 @@ export function analyzeGroupData(
     if (d.dropped > 0) {
       guardrails.push({
         level: 'warn',
+        topic: 'design',
         title: `${d.dropped} incomplete row${d.dropped > 1 ? 's' : ''} left out`,
         detail: `Paired / blocked analysis needs a value in every column of a row. ${nRows} complete row${nRows === 1 ? '' : 's'} analysed. Rows are never shifted to fill gaps.`,
       });
     }
     if (nRows < 2) {
-      guardrails.push({ level: 'warn', title: 'Not enough complete rows', detail: 'A paired design needs at least 2 rows with a value in every column.' });
+      guardrails.push({ level: 'warn', topic: 'design', title: 'Not enough complete rows', detail: 'A paired design needs at least 2 rows with a value in every column.' });
       return emptyReport('Not enough complete rows for a paired design');
     }
   }
@@ -1073,6 +1056,7 @@ export function analyzeGroupData(
   if (d.techRep) {
     guardrails.push({
       level: 'info',
+      topic: 'design',
       title: `Technical replicates averaged (${opts.techReps} per biological replicate)`,
       detail: `Statistics use n = ${d.techRep.nBio.join(' / ')} biological replicates, not wells. Technical SD ${fmtNum(d.techRep.techSD)} (CV ${d.techRep.techCV.toFixed(1)}%) vs biological SD ${fmtNum(d.techRep.bioSD)}. ${
         d.techRep.bioSD > d.techRep.techSD
@@ -1083,6 +1067,7 @@ export function analyzeGroupData(
   } else if (Math.max(...nUsed) >= 6 && opts.techReps <= 1) {
     guardrails.push({
       level: 'info',
+      topic: 'design',
       title: 'Are these biological or technical replicates?',
       detail: 'If some rows are repeat wells of the same sample, set "Wells per biological sample" so they are averaged first. Treating wells as independent samples (pseudoreplication) makes p-values far too small.',
     });
@@ -1093,6 +1078,7 @@ export function analyzeGroupData(
   if (highCv.length && opts.transform === 'none') {
     guardrails.push({
       level: 'info',
+      topic: 'data',
       title: 'Replicate CV above 20%',
       detail: `${highCv.map((o) => `${o.name}: ${o.x.cvPercent.toFixed(1)}%`).join(', ')}. Acceptable limits depend on the assay (cell-based assays often 20-30%, ELISA 10-15%). CV is meaningless for data already on a log scale such as Ct values.`,
     });
@@ -1123,6 +1109,7 @@ export function analyzeGroupData(
     const allPos = d.groupsRaw.flat().every((v) => v > 0);
     guardrails.push({
       level: 'warn',
+      topic: 'assumption',
       title: 'Residuals look non-normal (Shapiro-Wilk on pooled residuals)',
       detail: `${normality.message}. ${
         opts.transform === 'none' && allPos
@@ -1131,9 +1118,9 @@ export function analyzeGroupData(
       } The test is not switched automatically; that two-stage habit distorts error rates.`,
     });
   } else if (normality.isNormal === null) {
-    guardrails.push({ level: 'info', title: 'Normality not assessable', detail: normality.message });
+    guardrails.push({ level: 'info', topic: 'assumption', title: 'Normality not assessable', detail: normality.message });
   } else {
-    guardrails.push({ level: 'pass', title: 'Residuals consistent with normality', detail: `${normality.message}. With small n this check has little power; it is a sanity check, not proof.` });
+    guardrails.push({ level: 'pass', topic: 'assumption', title: 'Residuals consistent with normality', detail: `${normality.message}. With small n this check has little power; it is a sanity check, not proof.` });
   }
 
   // Outliers: generalized ESD per group, on the analysis scale. Flags only.
@@ -1146,6 +1133,7 @@ export function analyzeGroupData(
   if (flagged.length) {
     guardrails.push({
       level: 'warn',
+      topic: 'assumption',
       title: 'Possible outliers (generalized ESD, α = 0.05)',
       detail:
         flagged.map((f) => `${f.name}: ${f.e.values.map(fmtNum).join(', ')}`).join(' · ') +
@@ -1156,6 +1144,7 @@ export function analyzeGroupData(
   if (data.excluded.length) {
     guardrails.push({
       level: 'info',
+      topic: 'data',
       title: `${data.excluded.length} value${data.excluded.length > 1 ? 's' : ''} excluded by you`,
       detail: data.excluded.map((e) => `${data.names[e.col]} row ${e.row + 1} (${fmtNum(e.value)}): ${e.reason}`).join(' · '),
     });
@@ -1168,18 +1157,20 @@ export function analyzeGroupData(
   if (!allowed.includes(effective)) {
     guardrails.push({
       level: 'info',
+      topic: 'design',
       title: `${testLabel(effective)} does not fit this design`,
       detail: `With ${k} ${opts.design === 'paired' ? 'matched' : 'independent'} groups it is not applicable; using ${testLabel(rec.test)} instead.`,
     });
     effective = rec.test;
   }
   if (effective === 'tost' && !(opts.tostMargin && opts.tostMargin > 0)) {
-    guardrails.push({ level: 'warn', title: 'Set an equivalence margin', detail: 'TOST needs a pre-specified margin (± raw units, or a ratio such as 1.25 on log scale) chosen from scientific or regulatory grounds before looking at the data.' });
+    guardrails.push({ level: 'warn', topic: 'design', title: 'Set an equivalence margin', detail: 'TOST needs a pre-specified margin (± raw units, or a ratio such as 1.25 on log scale) chosen from scientific or regulatory grounds before looking at the data.' });
   }
 
   if (sdRatio > 2 && (effective === 'unpaired' || effective === 'anova' || effective === 'dunnett')) {
     guardrails.push({
       level: 'warn',
+      topic: 'assumption',
       title: `Group SDs differ ${sdRatio.toFixed(1)}-fold`,
       detail: `${testLabel(effective)} pools variances, so the noisiest group sets the error for every comparison. ${
         effective === 'dunnett' ? 'Welch t vs control (Holm)' : effective === 'unpaired' ? "Welch's t-test" : "Welch's ANOVA + Games-Howell"
@@ -1191,15 +1182,27 @@ export function analyzeGroupData(
   result = backTransform(result, opts.transform);
 
   if (result?.undefinedReason) {
-    guardrails.unshift({ level: 'warn', title: 'Statistic undefined, not "non-significant"', detail: result.undefinedReason });
+    guardrails.unshift({ level: 'warn', topic: 'data', title: 'Statistic undefined, not "non-significant"', detail: result.undefinedReason });
   }
   if (result?.minAttainableP !== undefined && result.minAttainableP > opts.alpha) {
     guardrails.unshift({
       level: 'warn',
+      topic: 'design',
       title: `This test cannot reach p < ${opts.alpha} with these sample sizes`,
       detail: `The smallest p-value ${result.testName} can produce here is ${result.minAttainableP.toFixed(4)}. A non-significant result says nothing about the effect; add replicates or use a parametric test on transformed data.`,
     });
   }
+
+  const { facts, provenance } = groupFacts(opts, k, declared);
+  const decision = buildTrace(facts, {
+    provenance,
+    transform: opts.transform,
+    techReps: d.techRep ? opts.techReps : 1,
+    alpha: opts.alpha,
+    ciPercent: ciPct(1 - opts.alpha),
+    selectedTest,
+    effectiveTest: effective,
+  });
 
   // Sensitivity: rerun with excluded values restored
   let sensitivityP: number | null = null;
@@ -1213,6 +1216,7 @@ export function analyzeGroupData(
         const flips = (sensitivityP < opts.alpha) !== (result.pValue < opts.alpha);
         guardrails.push({
           level: flips ? 'warn' : 'info',
+          topic: 'data',
           title: flips ? 'Conclusion depends on the excluded value(s)' : 'Conclusion is robust to your exclusions',
           detail: `With excluded values restored: ${fmtP(sensitivityP)} (vs ${fmtP(result.pValue)} as analysed).${flips ? ' Report both and the reason for exclusion.' : ''}`,
         });
@@ -1239,6 +1243,7 @@ export function analyzeGroupData(
     analysedGroups: d.groups,
     techRepSummary: d.techRep,
     sensitivityP,
+    decision,
   };
 }
 

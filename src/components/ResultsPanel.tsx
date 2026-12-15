@@ -25,6 +25,7 @@ import {
   type RecoveryRow,
 } from '../core/types';
 import { DesignResults } from './DesignResults';
+import { TOPIC_LABEL, WhyCard } from './WhyCard';
 
 interface ResultsPanelProps {
   project: ExperimentProject;
@@ -45,8 +46,23 @@ export const fmtNum = (n: number | null | undefined, sig = 4) =>
 const fmtCI = (lo: number | null | undefined, hi: number | null | undefined, sig = 3) =>
   `[${fmtNum(lo, sig)}, ${fmtNum(hi, sig)}]`;
 
-export const GuardrailList: React.FC<{ items: GuardrailItem[]; title?: string }> = ({ items, title }) =>
-  items.length === 0 ? null : (
+const GuardrailRow: React.FC<{ g: GuardrailItem }> = ({ g }) => (
+  <div className={`guardrail-item ${g.level}`}>
+    <div className="guardrail-title">{g.title}</div>
+    <div className="guardrail-detail">{g.detail}</div>
+  </div>
+);
+
+const TOPICS: NonNullable<GuardrailItem['topic']>[] = ['design', 'assumption', 'data'];
+
+/** Guardrails as a flat list; when the items carry a topic, grouped under a heading per topic */
+export const GuardrailList: React.FC<{ items: GuardrailItem[]; title?: string }> = ({ items, title }) => {
+  if (items.length === 0) return null;
+  const grouped = items.some((g) => g.topic);
+  const groups = grouped
+    ? [...TOPICS.map((t) => ({ key: t, label: TOPIC_LABEL[t], items: items.filter((g) => g.topic === t) })), { key: 'other', label: 'Other', items: items.filter((g) => !g.topic) }].filter((x) => x.items.length)
+    : [];
+  return (
     <div className="card">
       <div className="card-header">
         <div className="card-title">
@@ -54,14 +70,19 @@ export const GuardrailList: React.FC<{ items: GuardrailItem[]; title?: string }>
           {title ?? 'Guardrails & Assumptions'}
         </div>
       </div>
-      {items.map((g, i) => (
-        <div key={i} className={`guardrail-item ${g.level}`}>
-          <div className="guardrail-title">{g.title}</div>
-          <div className="guardrail-detail">{g.detail}</div>
-        </div>
-      ))}
+      {grouped
+        ? groups.map((grp) => (
+            <section key={grp.key} aria-label={grp.label}>
+              <div className="metric-label guardrail-topic">{grp.label}</div>
+              {grp.items.map((g, i) => (
+                <GuardrailRow key={i} g={g} />
+              ))}
+            </section>
+          ))
+        : items.map((g, i) => <GuardrailRow key={i} g={g} />)}
     </div>
   );
+};
 
 /** Small labelled control used in the option rows */
 export const Field: React.FC<{ label: string; children: React.ReactNode; hint?: string }> = ({ label, children, hint }) => (
@@ -313,10 +334,14 @@ const GroupSection: React.FC<{ project: ExperimentProject; bundle: AnalysisBundl
             </Field>
           )}
         </div>
-        <div className="helper-text" style={{ marginTop: 8 }}>
-          {project.testChoice === 'auto' ? rec.reason : `Recommended for this design: ${testLabel(rec.test)}. ${rec.reason}`}
-        </div>
+        {!report?.decision && (
+          <div className="helper-text" style={{ marginTop: 8 }}>
+            {project.testChoice === 'auto' ? rec.reason : `Recommended for this design: ${testLabel(rec.test)}. ${rec.reason}`}
+          </div>
+        )}
       </div>
+
+      {report?.decision && <WhyCard trace={report.decision} guardrails={report.guardrails} />}
 
       <div className="card">
         <div className="card-header">
