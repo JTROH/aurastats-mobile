@@ -11,6 +11,9 @@ unless you opt in to cloud handwriting OCR.
 
 **Try the web version:** https://jtroh.github.io/aurastats-mobile/ (data stays in your browser).
 
+**User manual:** https://claude.ai/artifact/EBr8RvtT5ZZFqcfcK9zkXv (how to enter data, pick an analysis with the
+Method Advisor, read the results, and lock a plan).
+
 ## Analyses
 
 | Mode | Layout | What it does |
