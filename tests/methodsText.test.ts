@@ -32,8 +32,8 @@ describe('Methods text for every mode (snapshots)', () => {
 describe('Standard Curve', () => {
   it('a straight line reports the slope with its CI and the recovery range', () => {
     const t = text(parityCases().find((c) => c.name === 'lin_linear')!.p)!;
-    expect(t.methods).toContain('A straight-line standard curve was fitted to 14 points (7 standard levels) by ordinary least squares.');
-    expect(t.results).toMatch(/^Slope \S+ \(95% CI \S+ to \S+\), intercept \S+, R² = \S+, n = 14\. Recovery of the standards ranged from \S+% to \S+%\.$/);
+    expect(t.methods).toContain('A straight-line standard curve was fitted to 12 points (6 standard levels) by ordinary least squares.');
+    expect(t.results).toMatch(/^Slope \S+ \(95% CI \S+ to \S+\), intercept \S+, R² = \S+, n = 12\. Recovery of the standards ranged from \S+% to \S+%\.$/);
   });
 
   it('the recovery range uses the same numbers as the %Recovery table', () => {
@@ -47,7 +47,7 @@ describe('Standard Curve', () => {
   it('one reading per standard: the points are the standards', () => {
     const p = preset('preset_bca_linear');
     const t = text({ ...p, columns: p.columns.slice(0, 2) })!;
-    expect(t.methods).toContain('fitted to 7 standards by');
+    expect(t.methods).toContain('fitted to 6 standards by');
   });
 
   it('a fit that fails gives no text', () => {

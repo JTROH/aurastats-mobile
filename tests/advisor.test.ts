@@ -7,6 +7,7 @@ import {
   ADVISOR_HANDOFF_IDS,
   ADVISOR_TREE,
   advisorCounterfactuals,
+  averageWellsFirst,
   advisorLayout,
   advisorProgress,
   advisorSetup,
@@ -178,6 +179,19 @@ describe('settings asked by the interview', () => {
     expect(walkAdvisor({ goal: 'compare', nFactors: '1', response: 'continuous', unitMatch: 'subsampled_equal', wells: '3' }).next).toBe('structure');
   });
 
+  it('two factors: the unit question is asked, the number of wells is not, and the screen says to average equal wells first', () => {
+    const tw: Answers = { goal: 'compare', nFactors: '2', response: 'continuous' };
+    expect(walkAdvisor(tw).next).toBe('unitMatch');
+    const equal = walkAdvisor({ ...tw, unitMatch: 'subsampled_equal', structure: 'independent' });
+    expect(equal.next).toBeUndefined();
+    expect(equal.settings).toEqual([]);
+    expect(averageWellsFirst(equal)).toBe(true);
+    for (const unitMatch of ['same', UNSURE]) expect(averageWellsFirst(walkAdvisor({ ...tw, unitMatch, structure: 'independent' }))).toBe(false);
+    // Compare Groups averages the wells itself
+    expect(averageWellsFirst(walkAdvisor({ ...base, unitMatch: 'subsampled_equal', wells: '3', scale: 'none', plannedN: '' }))).toBe(false);
+    for (const unitMatch of ['subsampled_unequal', 'nested']) expect(walkAdvisor({ ...tw, unitMatch }).outcome).toMatchObject({ kind: 'handoff', id: 'h_twoway_unit' });
+  });
+
   it('comparisons are asked as a setting only when they change the follow-up tests, not the test', () => {
     expect(walkAdvisor({ ...base, structure: 'complete_block', k: '3+' }).next).toBe('comparisons'); // RCBD: Tukey or Dunnett
     expect(walkAdvisor({ ...base, response: 'ordinal', k: '3+' }).next).toBe('comparisons'); // Kruskal: Dunn's all pairs or vs control
@@ -266,7 +280,7 @@ describe('the project the advisor creates', () => {
 
   it('no project for hand-offs outside Compare Groups or for incomplete blocks; a group project for the others', () => {
     expect(advisorSetup({ goal: 'optimize' })).toBeNull();
-    expect(advisorSetup({ goal: 'compare', nFactors: '2', response: 'continuous', structure: 'repeated' })).toBeNull();
+    expect(advisorSetup({ goal: 'compare', nFactors: '2', response: 'continuous', unitMatch: 'same', structure: 'repeated' })).toBeNull();
     expect(advisorSetup({ goal: 'compare', nFactors: '1', response: 'continuous', unitMatch: 'same', structure: 'incomplete_block' })).toBeNull();
     expect(advisorSetup({ goal: 'compare', nFactors: '1', response: 'binary' })).toMatchObject({ mode: 'group', groupOptions: { response: 'binary' } });
     expect(advisorSetup({ goal: 'compare', nFactors: '1', response: 'continuous', unitMatch: 'nested' })!.groupOptions).toEqual({ response: 'continuous', unitMatch: 'nested' });

@@ -49,7 +49,7 @@ export const INTERVIEW_TEXT: Record<string, InterviewQuestion> = {
     question: 'What shape is your standard curve?',
     whyWeAsk: 'A straight line and an S-shaped curve need different models. The wrong model gives wrong concentrations at the ends.',
     learnMore:
-      'A BCA or Bradford assay is often straight over its range. An ELISA or other immunoassay is usually S-shaped: flat at the bottom, steep in the middle, flat at the top. If you are not sure, the 4-parameter (4PL) model also fits curves that are close to straight.',
+      'A BCA or Bradford assay is usually straight over a narrow range. If yours bends, run the standards again with a new set of dilutions in a narrower range. Some other assays bend slightly; a quadratic can fit them. An ELISA or other immunoassay is usually S-shaped: flat at the bottom, steep in the middle, flat at the top. If you are not sure, the 4-parameter (4PL) model also fits curves that are close to straight.',
     answers: {
       linear: { label: 'A straight line (or a slight bend)', help: 'BCA, Bradford, most absorbance assays', short: 'straight line', ifText: 'If the curve were a straight line' },
       sigmoidal: { label: 'An S-shaped curve', help: 'ELISA and other immunoassays', short: 'S-shaped', ifText: 'If the curve were S-shaped' },
@@ -93,7 +93,7 @@ export const INTERVIEW_TEXT: Record<string, InterviewQuestion> = {
     question: 'What got the treatment, and what did you measure?',
     whyWeAsk: 'The unit that got the treatment is the unit of n. Wells or cells from one sample are not independent replicates.',
     learnMore:
-      'If you treat one flask and image 50 cells, you asked the flask one question 50 times; you did not ask 50 flasks. n is the number of flasks. Triplicate wells of one mouse\'s serum are one mouse. The app averages equal wells for you. Unequal or nested wells need a mixed model.',
+      'If you treat one flask and image 50 cells, you asked the flask one question 50 times; you did not ask 50 flasks. n is the number of flasks. Triplicate wells of one mouse\'s serum are one mouse. With one factor, the app averages equal wells for you. With two factors, you average them before you enter the data. Unequal or nested wells need a mixed model.',
     answers: {
       same: { label: 'One value per sample', help: 'Each value is its own mouse, culture or donor', short: 'one value per sample', ifText: 'If each value were one biological sample' },
       subsampled_equal: { label: 'The same number of wells per sample', help: 'Every sample run in triplicate', short: 'wells averaged', ifText: 'If every sample had the same number of wells' },
@@ -151,11 +151,18 @@ export const UNSURE_TEXT: Record<string, string> = {
   factorLevels: 'Assumed: two levels per factor.',
   response: 'Assumed: a measured value.',
   unitMatch: 'Assumed: one value per sample. If you ran wells in replicate, set "Wells per biological sample" in the project.',
-  structure: 'Assumed: independent samples. This never makes false positives more likely; with matched rows it only costs power.',
+  structure: 'Assumed: independent samples. This rarely makes false positives more likely; with matched rows it usually costs power.',
   k: 'Assumed: 2 groups. The project uses the number of columns you fill in.',
   question: 'Assumed: you look for a difference.',
   comparisons: 'Assumed: all pairs. This is the safe choice; it only costs some power.',
 };
+
+/** Two-Factor has no wells setting, so its text for the unit question differs */
+export const UNSURE_UNIT_TWOWAY = 'Assumed: one value per sample. If you ran wells in replicate, average the wells of each sample before you enter the data.';
+
+/** Shown when samples were run in equal wells and the recommended mode does not average them */
+export const AVERAGE_WELLS_TEXT =
+  'Average the wells of each sample before you enter the data. Two-Factor does not average wells. If you enter each well as a row, n counts wells and p is too small.';
 
 export interface ModeLeafText {
   mode: AnalysisMode;
@@ -203,7 +210,7 @@ export const MODE_LEAF_TEXT: Record<string, ModeLeafText> = {
   m_linear: {
     mode: 'linear',
     title: 'Standard Curve (linear / quadratic)',
-    reason: 'A straight standard curve → least-squares line (quadratic if it bends); unknowns are read back from it.',
+    reason: 'A straight standard curve → least-squares line; unknowns are read back from it. If a BCA or Bradford curve bends, run the standards again with new dilutions in a narrower range. For other assays, a quadratic can fit a slight bend.',
     assumes: [
       { assumption: 'A straight line over the range', check: 'A curvature test compares the line with a quadratic.' },
       { assumption: 'Constant variance (or the right weighting)', check: 'Choose 1/X or 1/X² weighting when the scatter grows with the concentration.' },
@@ -225,7 +232,7 @@ export const MODE_LEAF_TEXT: Record<string, ModeLeafText> = {
   m_doe_screen: {
     mode: 'doe',
     title: 'Factorial Screen (DoE)',
-    reason: 'Several factors at two levels → a factorial screen. It estimates every main effect and interaction with few runs.',
+    reason: 'Several factors at two levels → a factorial screen. A full design estimates every main effect and interaction. A fractional design saves runs but mixes some of them.',
     assumes: [
       { assumption: 'Effects are close to linear between low and high', check: 'Center points give a curvature check and pure error.' },
       { assumption: 'Enough residual df', check: 'With a saturated design, the app uses Lenth\'s method and warns about it.' },
@@ -235,7 +242,7 @@ export const MODE_LEAF_TEXT: Record<string, ModeLeafText> = {
   m_doe_factors: {
     mode: 'doe',
     title: 'Factorial Screen (DoE)',
-    reason: 'Three or more factors at two levels → a factorial screen. It estimates every main effect and interaction with few runs.',
+    reason: 'Three or more factors at two levels → a factorial screen. A full design estimates every main effect and interaction. A fractional design saves runs but mixes some of them.',
     assumes: [
       { assumption: 'Effects are close to linear between low and high', check: 'Center points give a curvature check and pure error.' },
       { assumption: 'Enough residual df', check: 'With a saturated design, the app uses Lenth\'s method and warns about it.' },
@@ -318,7 +325,7 @@ export const TEST_ASSUMES: Record<string, { assumption: string; check: string }[
 };
 
 /** Hand-offs that only the advisor reaches (the Compare Groups hand-offs are in content.ts) */
-export const ADVISOR_HANDOFF_IDS = ['h_optimize', 'h_agreement', 'h_twoway_rank', 'h_twoway_mixed', 'h_multilevel'] as const;
+export const ADVISOR_HANDOFF_IDS = ['h_optimize', 'h_agreement', 'h_twoway_rank', 'h_twoway_unit', 'h_twoway_mixed', 'h_multilevel'] as const;
 
 export interface SettingText {
   question: string;

@@ -90,16 +90,16 @@ function starterPresetsRaw(): ExperimentProject[] {
       id: 'preset_bca_linear',
       title: 'BCA Protein Standard Curve',
       notes:
-        'BSA standards (ug/mL) vs absorbance at 562 nm. BCA response bends at high protein, so this preset uses a quadratic fit; switch to linear and watch the curvature warning and %recovery.',
+        'BSA standards (ug/mL) vs absorbance at 562 nm. BCA is straight over this range, so a straight line fits. If your line bends, run the standards again with a new set of dilutions in a narrower range.',
       mode: 'linear',
       testChoice: 'auto',
-      linearOptions: { model: 'quadratic', weighting: 'none' },
+      linearOptions: { model: 'linear', weighting: 'none' },
       columns: buildColumns(
         ['BSA (ug/mL)', 'Abs 562nm (1)', 'Abs 562nm (2)'],
         [
-          ['0', '125', '250', '500', '1000', '1500', '2000'],
-          ['0.082', '0.214', '0.348', '0.612', '1.145', '1.652', '2.140'],
-          ['0.079', '0.209', '0.355', '0.598', '1.128', '1.678', '2.115'],
+          ['0', '125', '250', '500', '1000', '1500'],
+          ['0.082', '0.214', '0.348', '0.612', '1.145', '1.652'],
+          ['0.079', '0.209', '0.355', '0.598', '1.128', '1.678'],
         ],
         9
       ),

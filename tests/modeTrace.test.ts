@@ -178,6 +178,9 @@ describe('"Why this analysis?" for the modes outside Compare Groups', () => {
       const c = step(bent, 'curvature');
       expect(c?.provenance).toBe('detected');
       expect(c?.answer).toMatch(/^yes \(p/);
+      // BCA and Bradford: new dilutions, not a quadratic; other assays may use it
+      expect(c?.consequence).toContain('BCA or Bradford: run the standards again with new dilutions in a narrower range');
+      expect(c?.consequence).toContain('Other assays: try the quadratic model');
       expect(cfText(bent)).toContain('quadratic model');
       const quad = project({ ...bent, linearOptions: { model: 'quadratic', weighting: 'none' } });
       expect(step(quad, 'curvature')).toBeUndefined();

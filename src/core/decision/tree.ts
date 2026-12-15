@@ -7,7 +7,7 @@
 import type { GroupTestChoice } from '../types';
 import type { FactKey, FactValue } from './facts';
 
-export const TREE_VERSION = 'compare-2';
+export const TREE_VERSION = 'compare-3';
 
 export type TestId = Exclude<GroupTestChoice, 'auto'>;
 
@@ -68,19 +68,25 @@ function ask(id: string, fact: FactKey, branches: [FactValue, string][]): AskNod
 const leaf = (id: string, test: TestId, menu: TestId[]): LeafNode => ({ kind: 'leaf', id, test, menu: [...menu] });
 const handoff = (id: string): HandoffNode => ({ kind: 'handoff', id });
 
+/** Mixed-model hand-offs: linear for measured values, ordinal for scores */
+const MIXED: Record<Resp, { unit: string; block: string }> = {
+  c: { unit: 'h_mixed_unit', block: 'h_incomplete_block' },
+  o: { unit: 'h_ord_mixed_unit', block: 'h_ord_incomplete_block' },
+};
+
 function responseBranch(r: Resp): DecisionNode[] {
   const out: DecisionNode[] = [
     ask(`${r}_unit`, 'unitMatch', [
       ['same', `${r}_structure`],
       ['subsampled_equal', `${r}_structure`],
-      ['subsampled_unequal', 'h_mixed_unit'],
-      ['nested', 'h_mixed_unit'],
+      ['subsampled_unequal', MIXED[r].unit],
+      ['nested', MIXED[r].unit],
     ]),
     ask(`${r}_structure`, 'structure', [
       ['independent', `${r}_ind_k`],
       ['repeated', `${r}_rep_k`],
       ['complete_block', `${r}_blk_k`],
-      ['incomplete_block', 'h_incomplete_block'],
+      ['incomplete_block', MIXED[r].block],
     ]),
   ];
   for (const s of ['ind', 'rep', 'blk'] as Structure[]) {
@@ -140,6 +146,8 @@ const NODES: DecisionNode[] = [
   handoff('h_survival'),
   handoff('h_mixed_unit'),
   handoff('h_incomplete_block'),
+  handoff('h_ord_mixed_unit'),
+  handoff('h_ord_incomplete_block'),
   handoff('h_equiv_many'),
   handoff('h_equiv_rank'),
 ];

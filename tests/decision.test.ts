@@ -244,6 +244,8 @@ describe('New routes (phase 2a)', () => {
     [{ response: 'time_to_event' }, 'h_survival'],
     [{ unitMatch: 'subsampled_unequal' }, 'h_mixed_unit'],
     [{ unitMatch: 'nested' }, 'h_mixed_unit'],
+    [{ response: 'ordinal', unitMatch: 'subsampled_unequal' }, 'h_ord_mixed_unit'],
+    [{ response: 'ordinal', unitMatch: 'nested' }, 'h_ord_mixed_unit'],
     [{ question: 'equivalence' }, 'h_equiv_many', 3],
     [{ question: 'equivalence', response: 'ordinal' }, 'h_equiv_rank'],
   ] as [Partial<GroupOptions>, string, number?][])('%o → hand-off %s, no test run', (opts, id, k = 2) => {
@@ -253,6 +255,15 @@ describe('New routes (phase 2a)', () => {
     expect(r.result).toBeNull();
     expect(r.guardrails[0].title).toBe('Not analysed here: this design needs another method');
     expect(r.decision!.summary.startsWith('Not analysed here: use ')).toBe(true);
+  });
+
+  it('scores never go to a linear mixed model, and matched yes/no data get a matched test', () => {
+    for (const id of ['h_ord_mixed_unit', 'h_ord_incomplete_block']) {
+      expect(HANDOFF_TEXT[id].method).toContain('ordinal mixed model');
+      expect(HANDOFF_TEXT[id].where.join(' ')).toContain('ordinal::clmm');
+      expect(HANDOFF_TEXT[id].where.join(' ')).not.toContain('lmer');
+    }
+    expect(HANDOFF_TEXT.h_binary.why).toContain("McNemar's test, or Cochran's Q");
   });
 
   it('a hand-off with a test picked by hand runs it, warns, and records the override', () => {
