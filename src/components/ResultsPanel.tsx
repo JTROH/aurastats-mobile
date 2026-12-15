@@ -978,7 +978,7 @@ export const ResultsPanel: React.FC<ResultsPanelProps> = ({ project, bundle, onU
           </div>
         </div>
         <div className="metrics-grid">
-          <Field label="Model" hint="BCA and Bradford are usually curved: try quadratic">
+          <Field label="Model" hint="BCA and Bradford: use Linear. If it bends, run new dilutions in a narrower range. Other assays: quadratic is OK.">
             <select className="select-input" style={selectStyle} value={lo.model} onChange={(e) => setLo({ model: e.target.value as LinearOptions['model'] })}>
               <option value="linear">Linear</option>
               <option value="quadratic">Quadratic</option>

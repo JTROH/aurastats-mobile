@@ -185,6 +185,9 @@ export const FACT_TEXT: Record<FactKey, FactText> = {
 const NO_PRETEST = 'it was not chosen after a normality test.';
 const RANK_NOTE = 'With small groups a rank test may not be able to reach p < α. The checks warn you when that happens; add samples before the experiment if you can.';
 
+const SIGNED_RANK_NOTE =
+  'This test uses the size of each change, so a change from 1 to 2 counts the same as a change from 3 to 4. Some reviewers prefer the sign test for scores, because it uses only the direction of each change.';
+
 export const LEAF_TEXT: Record<string, LeafText> = {
   welch_t: {
     reason:
@@ -275,7 +278,7 @@ export const LEAF_TEXT: Record<string, LeafText> = {
   wilcoxon_rep: {
     reason: 'Same subject, 2 conditions, score or rank → Wilcoxon signed-rank on the within-subject differences.',
     justification: `The Wilcoxon signed-rank test was chosen from the design because the response was an ordinal score and the rows were matched; ${NO_PRETEST}`,
-    notes: [RANK_NOTE],
+    notes: [SIGNED_RANK_NOTE, RANK_NOTE],
   },
   friedman_rep: {
     reason: 'Same subject, 3+ conditions, score or rank → Friedman test.',
@@ -289,7 +292,7 @@ export const LEAF_TEXT: Record<string, LeafText> = {
   wilcoxon_blk: {
     reason: 'Complete blocks, 2 conditions, score or rank → Wilcoxon signed-rank on the within-block differences.',
     justification: `The Wilcoxon signed-rank test was chosen from the design because the response was an ordinal score and the rows were complete blocks; ${NO_PRETEST}`,
-    notes: [RANK_NOTE],
+    notes: [SIGNED_RANK_NOTE, RANK_NOTE],
   },
   friedman_blk: {
     reason: 'Complete blocks, 3+ conditions, score or rank → Friedman test.',
@@ -305,9 +308,13 @@ export const LEAF_TEXT: Record<string, LeafText> = {
 export const HANDOFF_TEXT: Record<string, HandoffText> = {
   h_binary: {
     method: "Fisher's exact test (2 groups) or a chi-square test; logistic regression for more factors",
-    why: 'A yes/no outcome is a proportion, not a mean. t-tests and ANOVA do not fit.',
-    where: ["Prism: Contingency table → Fisher's exact test", 'R: fisher.test(table(group, outcome)); glm(outcome ~ group, family = binomial)'],
-    exportHint: 'Export the Tidy CSV: one row per sample, with the group and the outcome as 0 or 1.',
+    why: "A yes/no outcome is a proportion, not a mean. t-tests and ANOVA do not fit. These tests need independent samples. Same subject or block: use McNemar's test, or Cochran's Q for 3 or more conditions.",
+    where: [
+      "Prism: Contingency table → Fisher's exact test",
+      'R: fisher.test(table(group, outcome)); glm(outcome ~ group, family = binomial)',
+      'R, same subject or block: mcnemar.test(table(before, after)) for 2 conditions; DescTools::CochranQTest(outcome ~ condition | subject) for 3 or more',
+    ],
+    exportHint: 'Export the Tidy CSV: one row per sample, with the group and the outcome as 0 or 1. For matched data, keep the subject or block of each row.',
   },
   h_counts: {
     method: 'Poisson or negative-binomial regression',
@@ -331,6 +338,18 @@ export const HANDOFF_TEXT: Record<string, HandoffText> = {
     method: 'A linear mixed model with the block as a random effect',
     why: 'When not every condition is in every block, complete-row methods drop data, and paired methods do not apply.',
     where: ['R: lme4::lmer(y ~ group + (1 | block))', 'JMP: Fit Model with block as a random effect'],
+    exportHint: 'Export the Tidy CSV: the bio_rep column holds the block.',
+  },
+  h_ord_mixed_unit: {
+    method: 'An ordinal mixed model with the biological unit as a random effect',
+    why: 'A score is an ordered category, so a linear mixed model does not fit. With unequal or nested subsamples, treating wells as n is pseudoreplication.',
+    where: ['R: ordinal::clmm(factor(score) ~ group + (1 | unit))', 'SAS: PROC GLIMMIX with dist = multinomial and link = cumlogit'],
+    exportHint: 'Export the Tidy CSV and add a column with the unit ID of each row.',
+  },
+  h_ord_incomplete_block: {
+    method: 'An ordinal mixed model with the block as a random effect',
+    why: 'A score is an ordered category, so a linear mixed model does not fit. When not every condition is in every block, the Friedman test must drop data.',
+    where: ['R: ordinal::clmm(factor(score) ~ group + (1 | block))', 'SAS: PROC GLIMMIX with dist = multinomial and link = cumlogit'],
     exportHint: 'Export the Tidy CSV: the bio_rep column holds the block.',
   },
   h_equiv_many: {
@@ -363,6 +382,12 @@ export const HANDOFF_TEXT: Record<string, HandoffText> = {
     why: 'AuraStats has no rank test for two factors.',
     where: ['R: ARTool::art(score ~ A * B)', 'R: ordinal::clm(factor(score) ~ A * B)'],
     exportHint: 'Keep one row per sample, with a column for each factor and the score.',
+  },
+  h_twoway_unit: {
+    method: 'A linear mixed model with the biological unit as a random effect',
+    why: 'With unequal or nested wells, simple averaging weights the samples unequally, and treating wells as n is pseudoreplication. Two-Factor mode needs one value per sample.',
+    where: ['R: lme4::lmer(y ~ A * B + (1 | unit))', 'R, if the same subjects or blocks got several conditions: add a random effect for them too', 'JMP: Fit Model → Mixed Model'],
+    exportHint: 'Keep one row per well, with columns for A, B, the unit ID and the value.',
   },
   h_twoway_mixed: {
     method: 'A linear mixed model with the subject or block as a random effect',

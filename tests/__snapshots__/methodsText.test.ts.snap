@@ -9,15 +9,22 @@ exports[`Factorial screen > without center points or replicates, it says Lenth's
 
 exports[`Methods text for every mode (snapshots) > lin_linear 1`] = `
 {
-  "methods": "A straight-line standard curve was fitted to 14 points (7 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
-  "results": "Slope 0.00103 (95% CI 0.00102 to 0.00105), intercept 0.0898, R² = 0.9994, n = 14. Recovery of the standards ranged from 94.3% to 101.7%.",
+  "methods": "A straight-line standard curve was fitted to 12 points (6 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
+  "results": "Slope 0.00106 (95% CI 0.00104 to 0.00107), intercept 0.0814, R² = 0.9998, n = 12. Recovery of the standards ranged from 98.7% to 102.4%.",
+}
+`;
+
+exports[`Methods text for every mode (snapshots) > lin_quadratic 1`] = `
+{
+  "methods": "A quadratic standard curve was fitted to 12 points (6 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
+  "results": "Quadratic term 1.8e-9, linear term 0.00105, intercept 0.0818, R² = 0.9998, n = 12. Recovery of the standards ranged from 98.6% to 102.4%.",
 }
 `;
 
 exports[`Methods text for every mode (snapshots) > preset_bca_linear 1`] = `
 {
-  "methods": "A quadratic standard curve was fitted to 14 points (7 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
-  "results": "Quadratic term -3.63e-8, linear term 0.0011, intercept 0.075, R² = 0.9997, n = 14. Recovery of the standards ranged from 97.7% to 101.2%.",
+  "methods": "A straight-line standard curve was fitted to 12 points (6 standard levels) by ordinary least squares. Unknowns are back-calculated through the curve with a 95% CI (delta method: curve uncertainty plus the unknown's own replicate noise) and flagged when they fall outside the range of the standards. Each standard was also back-calculated to check its recovery.",
+  "results": "Slope 0.00106 (95% CI 0.00104 to 0.00107), intercept 0.0814, R² = 0.9998, n = 12. Recovery of the standards ranged from 98.7% to 102.4%.",
 }
 `;
 

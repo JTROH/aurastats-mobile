@@ -14,7 +14,7 @@ import { HANDOFF_TEXT, LEAF_TEXT } from './content';
 import { INTERVIEW_TEXT, MODE_LEAF_TEXT } from './advisorContent';
 import { testLabel } from './labels';
 
-export const ADVISOR_VERSION = 'advisor-1';
+export const ADVISOR_VERSION = 'advisor-2';
 
 export const ADVISOR_FACT_DOMAINS = {
   /** What the scientist wants to find out */
@@ -114,11 +114,17 @@ const ADVISOR_NODES: AdvisorNode[] = [
   ]),
   { kind: 'subtree', id: 'compare', tree: 'compare' },
   ask('tw_response', 'response', [
-    ['continuous', 'tw_structure'],
+    ['continuous', 'tw_unit'],
     ['ordinal', 'h_twoway_rank'],
     ['binary', 'h_binary'],
     ['count_small', 'h_counts'],
     ['time_to_event', 'h_survival'],
+  ]),
+  ask('tw_unit', 'unitMatch', [
+    ['same', 'tw_structure'],
+    ['subsampled_equal', 'tw_structure'],
+    ['subsampled_unequal', 'h_twoway_unit'],
+    ['nested', 'h_twoway_unit'],
   ]),
   ask('tw_structure', 'structure', [
     ['independent', 'm_twoway'],
@@ -143,6 +149,7 @@ const ADVISOR_NODES: AdvisorNode[] = [
   handoff('h_agreement'),
   handoff('h_survival'),
   handoff('h_twoway_rank'),
+  handoff('h_twoway_unit'),
   handoff('h_twoway_mixed'),
   handoff('h_multilevel'),
   handoff('h_binary'),
@@ -232,7 +239,9 @@ export function walkAdvisor(answers: Answers): WalkResult {
   const route = walkRoute(answers);
   const settings: SettingKey[] = [];
   const onPath = (f: InterviewFact) => route.path.find((s) => s.fact === f);
-  if (onPath('unitMatch')?.value === 'subsampled_equal') settings.push('wells');
+  // Only Compare Groups has a wells setting; for two factors the recommendation says to average first (averageWellsFirst)
+  const unit = onPath('unitMatch');
+  if (unit?.value === 'subsampled_equal' && unit.tree === 'compare') settings.push('wells');
   // Wells come straight after the unit question, before the rest of the route
   if (settings.includes('wells') && answers.wells === undefined) {
     return { path: route.path, next: 'wells', outcome: route.outcome, settings, askComparisons: false };
@@ -251,6 +260,11 @@ export function walkAdvisor(answers: Answers): WalkResult {
   if (askComparisons && answers.comparisons === undefined) return { path: route.path, next: 'comparisons', outcome, settings, askComparisons };
   const next = settings.find((s) => answers[s] === undefined);
   return { path: route.path, outcome, settings, askComparisons, ...(next ? { next } : {}) };
+}
+
+/** The recommended mode has no wells setting, and the samples were run in replicate wells: average them before data entry */
+export function averageWellsFirst(w: WalkResult): boolean {
+  return w.outcome?.kind === 'mode' && w.path.some((s) => s.fact === 'unitMatch' && s.value === 'subsampled_equal');
 }
 
 /** Answers with every missing fact filled by its assumed value, so the route always ends */

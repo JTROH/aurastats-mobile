@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Compass, FilePlus2, X } from 'lucide-react';
 import {
+  AVERAGE_WELLS_TEXT,
+  averageWellsFirst,
   advisorCounterfactuals,
   advisorLayout,
   advisorOutcomeLabel,
@@ -17,6 +19,7 @@ import {
   TEST_ASSUMES,
   UNSURE,
   UNSURE_TEXT,
+  UNSURE_UNIT_TWOWAY,
   walkAdvisor,
   type AdvisorSetup,
   type Answers,
@@ -280,7 +283,7 @@ const Recommendation: React.FC<{ answers: Answers; walk: WalkResult; onEdit: (k:
   const n = Number(answers.plannedN);
   const hints = answers.plannedN ? plannedNHints(o, n, 0.05, matched) : [];
   const assumed = [
-    ...walk.path.filter((s) => s.unsure).map((s) => UNSURE_TEXT[s.fact]),
+    ...walk.path.filter((s) => s.unsure).map((s) => (s.fact === 'unitMatch' && s.tree === 'advisor' ? UNSURE_UNIT_TWOWAY : UNSURE_TEXT[s.fact])),
     ...walk.settings.filter((s) => answers[s] === UNSURE && UNSURE_SETTING_TEXT[s]).map((s) => UNSURE_SETTING_TEXT[s]!),
     ...(walk.askComparisons && answers.comparisons === UNSURE ? [UNSURE_TEXT.comparisons] : []),
   ];
@@ -307,6 +310,13 @@ const Recommendation: React.FC<{ answers: Answers; walk: WalkResult; onEdit: (k:
               <li key={t}>{t}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {averageWellsFirst(walk) && (
+        <div className="guardrail-item warn" style={{ marginTop: 10, marginBottom: 0 }}>
+          <div className="guardrail-title">Average the wells first</div>
+          <div className="guardrail-detail">{AVERAGE_WELLS_TEXT}</div>
         </div>
       )}
 

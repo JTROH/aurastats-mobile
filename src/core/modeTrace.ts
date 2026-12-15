@@ -124,6 +124,7 @@ function twoWay(p: ExperimentProject, b: AnalysisBundle): WhyView {
         ? [additive ? cf('replication', 'With 2 or more replicates in every cell, you would also get the interaction test.') : cf('replication', 'With one value per cell, the app would fit the additive model and could not test the interaction.')]
         : []),
       cf('structure', `If the same subjects or blocks got every condition, the advisor would point you to ${handoffMethod('h_twoway_mixed')}.`),
+      cf('unit', `If samples had unequal or nested wells, the advisor would point you to ${handoffMethod('h_twoway_unit')}.`),
       cf('response', `If the response were a score or rank, the advisor would point you to ${handoffMethod('h_twoway_rank')}.`),
       cf('factors', 'With only one factor, you would use Compare Groups.'),
     ],
@@ -343,7 +344,7 @@ function linear(p: ExperimentProject, b: AnalysisBundle): WhyView {
       provenance: 'detected',
       consequence:
         curvatureP < 0.05
-          ? 'A straight line misplaces unknowns even when R² looks excellent. Try the quadratic model or Dose-Response.'
+          ? 'A straight line misplaces unknowns even when R² looks excellent. BCA or Bradford: run the standards again with new dilutions in a narrower range. Other assays: try the quadratic model or Dose-Response.'
           : 'A test of a quadratic term finds no bend, so the straight line is fine.',
     });
   }
@@ -355,8 +356,8 @@ function linear(p: ExperimentProject, b: AnalysisBundle): WhyView {
     resultName: name,
     counterfactuals: [
       model === 'linear'
-        ? cf('model', 'If the standards bent slightly at the top, you would use the quadratic model.')
-        : cf('model', 'If the standards were on a straight line, the linear model would be simpler.'),
+        ? cf('model', 'If the standards bent slightly, you would use the quadratic model. For BCA or Bradford, you would run new dilutions in a narrower range instead.')
+        : cf('model', 'If the standards were on a straight line, the linear model would be simpler. For BCA or Bradford, use a range where the line is straight.'),
       weighting === 'none'
         ? cf('weighting', 'If the SD grew with the amount, you would use 1/X or 1/X² weighting.')
         : cf('weighting', 'If the SD were about the same at every level, you would use no weighting.'),

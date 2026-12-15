@@ -22,8 +22,8 @@ async function roundTrip(r: Receipt): Promise<Receipt> {
 describe('receipt round trip: export → verify matches for every reference case', () => {
   const cases = parityCases();
 
-  it('has the 29 reference cases', () => {
-    expect(cases).toHaveLength(29);
+  it('has the 30 reference cases', () => {
+    expect(cases).toHaveLength(30);
   });
 
   it.each(cases.map((c) => [c.name, c.p] as const))('%s', async (_name, p) => {

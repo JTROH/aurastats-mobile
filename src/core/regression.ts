@@ -583,7 +583,7 @@ export function fitLinear(xRaw: number[], yRaw: number[], options: Partial<Linea
       const tq = qf.beta[2] / Math.sqrt(qf.cov[2][2]);
       const pq = tTwoSidedP(tq, qf.df);
       if (Number.isFinite(pq)) curvatureP = pq;
-      if (pq < 0.05) warnings.push(`Significant curvature (quadratic term ${pq < 0.0001 ? 'p < 0.0001' : `p = ${pq.toFixed(4)}`}). A straight line misplaces unknowns even when R² looks excellent; try the quadratic model or 4PL.`);
+      if (pq < 0.05) warnings.push(`Significant curvature (quadratic term ${pq < 0.0001 ? 'p < 0.0001' : `p = ${pq.toFixed(4)}`}). A straight line misplaces unknowns even when R² looks excellent. BCA or Bradford: run the standards again with new dilutions in a narrower range. Other assays: try the quadratic model or 4PL.`);
     }
   }
   const failRec = recovery.filter((r) => r.pass === false);

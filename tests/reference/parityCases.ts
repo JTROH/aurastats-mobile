@@ -31,5 +31,6 @@ export function parityCases(): { name: string; p: ExperimentProject }[] {
   const lin = presets.find((p) => p.id === 'preset_bca_linear')!;
   // zero standard -> weighting needs x>0; use unweighted linear
   cases.push({ name: 'lin_linear', p: { ...lin, linearOptions: { model: 'linear', weighting: 'none' } } });
+  cases.push({ name: 'lin_quadratic', p: { ...lin, linearOptions: { model: 'quadratic', weighting: 'none' } } });
   return cases;
 }
