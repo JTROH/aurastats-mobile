@@ -18,10 +18,20 @@ export type GroupTestChoice =
   | 'welch_control'
   | 'kruskal'
   | 'rm_anova'
+  | 'rcbd'
   | 'friedman';
 
-/** How rows relate across columns */
-export type GroupDesign = 'independent' | 'paired';
+/**
+ * How rows relate across columns. 'paired' = the same subject (donor, animal) measured under every
+ * condition; 'block' = a complete block (plate, day, batch) with every condition, order randomized.
+ */
+export type GroupDesign = 'independent' | 'paired' | 'block';
+/** What kind of value was measured */
+export type GroupResponse = 'continuous' | 'ordinal' | 'binary' | 'count_small' | 'time_to_event';
+/** What the treatment was applied to vs what was measured */
+export type GroupUnitMatch = 'same' | 'subsampled_equal' | 'subsampled_unequal' | 'nested';
+/** The question: is there a difference, or are the groups equivalent within a margin? */
+export type GroupQuestion = 'difference' | 'equivalence';
 /** Which pairwise comparisons the scientist actually cares about */
 export type GroupComparison = 'all_pairs' | 'vs_control';
 export type GroupTransform = 'none' | 'log10';
@@ -35,7 +45,16 @@ export interface GroupOptions {
   /** TOST equivalence margin: raw units, or a ratio (e.g. 1.25) when transform = log10 */
   tostMargin?: number;
   alpha: number;
+  /** Kind of response (default continuous). Ordinal routes to rank tests; binary, small counts and times to hand-offs */
+  response?: GroupResponse;
+  /** Set when wells per sample are unequal or nested (hand-off to a mixed model); otherwise derived from techReps */
+  unitMatch?: GroupUnitMatch;
+  /** Difference (default) or equivalence (TOST) */
+  question?: GroupQuestion;
 }
+
+/** Rows are matched across columns (same subject, or a complete block) */
+export const isMatchedDesign = (d: GroupDesign): boolean => d === 'paired' || d === 'block';
 
 export const DEFAULT_GROUP_OPTIONS: GroupOptions = {
   design: 'independent',
@@ -114,6 +133,8 @@ export interface ExperimentProject {
   log?: LogEvent[];
   /** Analysis plan locked by the scientist (see core/planLock.ts); fixed once set */
   plan?: LockedPlan;
+  /** Decision-tree version when the project was made (missing on older projects) */
+  treeVersion?: string;
   updatedAt: number;
   createdAt: number;
 }

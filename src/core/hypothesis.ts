@@ -35,10 +35,11 @@ import {
   wilcoxonExactCDF,
   zTwoSidedP,
 } from './distributions';
-import { buildTrace, COMPARE_TREE, evaluate, groupFacts, kBand, LEAF_TEXT, testLabel } from './decision';
+import { buildTrace, COMPARE_TREE, evaluate, FACT_DEFAULTS, groupFacts, kBand, LEAF_TEXT, structureOfDesign, testLabel } from './decision';
 import { columnNumbers, describeIssues, type RowAlignedData } from './numeric';
 import {
   DEFAULT_GROUP_OPTIONS,
+  isMatchedDesign,
   type AnovaTableRow,
   type GroupAnalysisReport,
   type GroupOptions,
@@ -429,12 +430,18 @@ export function gamesHowell(groups: number[][], names: string[], alpha = 0.05): 
 }
 
 /** Dunnett's many-to-one comparisons against group 0 (pooled variance), exact multivariate-t */
-export function dunnettVsControl(groups: number[][], names: string[], alpha = 0.05): { pairs: PostHocPair[]; mse: number; df: number } {
+export function dunnettVsControl(
+  groups: number[][],
+  names: string[],
+  alpha = 0.05,
+  /** Error term from another model (for example the block-adjusted error of a randomized-block ANOVA) */
+  error?: { mse: number; df: number }
+): { pairs: PostHocPair[]; mse: number; df: number } {
   const k = groups.length;
   const st = groupStats(groups);
   const N = st.reduce((s, g) => s + g.n, 0);
-  const df = N - k;
-  const mse = st.reduce((s, g) => s + (g.n - 1) * g.v, 0) / df;
+  const df = error ? error.df : N - k;
+  const mse = error ? error.mse : st.reduce((s, g) => s + (g.n - 1) * g.v, 0) / df;
   const n0 = st[0].n;
   const lambdas = st.slice(1).map((g) => Math.sqrt(g.n / (g.n + n0)));
   const crit = dunnettCritical(alpha, lambdas, df);
@@ -766,6 +773,80 @@ export function repeatedMeasuresAnova(
   };
 }
 
+/**
+ * Randomized complete block ANOVA: additive model condition + block, F on (k − 1, (b − 1)(k − 1)) df
+ * with no sphericity correction (the order is randomized within each block). Pairwise comparisons
+ * use the block-adjusted residual error: Tukey HSD for all pairs, Dunnett vs the first column.
+ */
+export function randomizedBlockAnova(
+  matrix: number[][], // [block][treatment]
+  names: string[],
+  vsControl = false,
+  alpha = 0.05
+): HypothesisTestResult | null {
+  const b = matrix.length;
+  const k = names.length;
+  if (b < 2 || k < 2) return null;
+  const all = matrix.flat();
+  const grand = mean(all);
+  const colMeans = names.map((_, j) => mean(matrix.map((r) => r[j])));
+  const rowMeans = matrix.map((r) => mean(r));
+  const ssT = b * colMeans.reduce((s, m) => s + (m - grand) ** 2, 0);
+  const ssB = k * rowMeans.reduce((s, m) => s + (m - grand) ** 2, 0);
+  const ssTot = all.reduce((s, x) => s + (x - grand) ** 2, 0);
+  const ssE = Math.max(0, ssTot - ssT - ssB);
+  const dfT = k - 1;
+  const dfB = b - 1;
+  const dfE = dfT * dfB;
+  const msT = ssT / dfT;
+  const msE = ssE / dfE;
+  const testName = 'Randomized-block ANOVA';
+  const table: AnovaTableRow[] = [
+    { source: 'Treatment', ss: ssT, df: dfT, ms: msT },
+    { source: 'Block (row)', ss: ssB, df: dfB, ms: ssB / dfB },
+    { source: 'Residual', ss: ssE, df: dfE, ms: msE },
+  ];
+  if (msE === 0) {
+    return undefinedResult({ testName, statName: 'F', table }, ZERO_VAR_REASON(ssT === 0 ? 0 : Math.sqrt(ssT)));
+  }
+  const F = msT / msE;
+  const p = fSF(F, dfT, dfE);
+  table[0].f = F;
+  table[0].p = p;
+  table[1].f = ssB / dfB / msE;
+  table[1].p = fSF(table[1].f, dfB, dfE);
+  const columns = names.map((_, j) => matrix.map((r) => r[j]));
+  let postHoc: PostHocPair[] | undefined;
+  let postHocMethod: string | undefined;
+  if (k >= 3) {
+    if (vsControl) {
+      postHoc = dunnettVsControl(columns, names, alpha, { mse: msE, df: dfE }).pairs;
+      postHocMethod = `Dunnett vs ${names[0]} (block-adjusted error)`;
+    } else {
+      postHoc = tukeyHSD(columns, names, msE, dfE, alpha);
+      postHocMethod = 'Tukey HSD (block-adjusted error)';
+    }
+  }
+  // 2 conditions: the treatment contrast is the paired t-test; report its difference and CI
+  const pairedT = k === 2 ? tTestPaired(columns[0], columns[1], alpha) : null;
+  return {
+    testName,
+    statName: 'F',
+    stat: F,
+    dfBetween: dfT,
+    dfWithin: dfE,
+    pValue: p,
+    stars: formatStars(p),
+    effectSizeName: 'Partial η²',
+    effectSize: ssT / (ssT + ssE),
+    ...(pairedT ? { meanDiff: pairedT.meanDiff, ci95Lower: pairedT.ci95Lower, ci95Upper: pairedT.ci95Upper, ciLevel: pairedT.ciLevel } : {}),
+    postHocMethod,
+    postHoc,
+    table,
+    message: `F(${dfT}, ${dfE}) = ${F.toFixed(3)}, ${fmtP(p)}`,
+  };
+}
+
 /** Friedman rank test for complete blocks (nonparametric repeated measures) */
 export function friedmanTest(matrix: number[][], names: string[]): HypothesisTestResult | null {
   const b = matrix.length;
@@ -807,17 +888,21 @@ export { testLabel };
  * kept for their callers; tests/routing.test.ts locks their output.
  */
 
-const structureOf = (design: GroupOptions['design']) => (design === 'paired' ? 'repeated' : 'independent');
+/** The leaf for a design with the usual answers to everything else (measured value, difference) */
+function defaultLeaf(design: GroupOptions['design'], comparison: GroupOptions['comparison'], k: number) {
+  const { outcome } = evaluate({ ...FACT_DEFAULTS, structure: structureOfDesign(design), k: kBand(k), comparisons: comparison }, COMPARE_TREE);
+  if (outcome.kind !== 'leaf') throw new Error('Decision tree: a default design reached a hand-off');
+  return outcome;
+}
 
 /** Which tests make sense for a given design and number of groups (the leaf's manual menu) */
 export function allowedTests(design: GroupOptions['design'], k: number): GroupTestChoice[] {
-  // The menu does not depend on the comparison (tests/decision.test.ts checks this), so any value works
-  const { leaf } = evaluate({ structure: structureOf(design), k: kBand(k), comparisons: 'all_pairs' }, COMPARE_TREE);
-  return ['auto', ...leaf.menu];
+  // The menu does not depend on the comparison, response or question (tests/decision.test.ts checks this)
+  return ['auto', ...defaultLeaf(design, 'all_pairs', k).menu];
 }
 
 export function recommendTest(design: GroupOptions['design'], comparison: GroupOptions['comparison'], k: number): { test: GroupTestChoice; reason: string } {
-  const { leaf } = evaluate({ structure: structureOf(design), k: kBand(k), comparisons: comparison }, COMPARE_TREE);
+  const leaf = defaultLeaf(design, comparison, k);
   return { test: leaf.test, reason: LEAF_TEXT[leaf.id].reason };
 }
 
@@ -865,7 +950,7 @@ function prepare(values: (number | null)[][], opts: GroupOptions): PreparedData 
 
   let dropped = 0;
   let pairedMatrix: number[][] | null = null;
-  if (opts.design === 'paired') {
+  if (isMatchedDesign(opts.design)) {
     const rows = Math.max(...cols.map((c) => c.length));
     const complete: number[][] = [];
     const keep: boolean[] = [];
@@ -920,7 +1005,7 @@ function runTest(
     case 'tost': {
       if (k !== 2 || !(opts.tostMargin && opts.tostMargin > 0)) return null;
       const margin = opts.transform === 'log10' ? Math.abs(Math.log10(opts.tostMargin)) : opts.tostMargin;
-      if (opts.design === 'paired' && d.pairedMatrix) {
+      if (isMatchedDesign(opts.design) && d.pairedMatrix) {
         return tostEquivalence(d.pairedMatrix.map((r) => r[0]), d.pairedMatrix.map((r) => r[1]), margin, true, a);
       }
       return tostEquivalence(g[0], g[1], margin, false, a);
@@ -940,6 +1025,8 @@ function runTest(
       return kruskalWallis(g, names, vsControl, a);
     case 'rm_anova':
       return d.pairedMatrix ? repeatedMeasuresAnova(d.pairedMatrix, names, vsControl, a) : null;
+    case 'rcbd':
+      return d.pairedMatrix ? randomizedBlockAnova(d.pairedMatrix, names, vsControl, a) : null;
     case 'friedman':
       return d.pairedMatrix ? friedmanTest(d.pairedMatrix, names) : null;
     default:
@@ -1037,7 +1124,7 @@ export function analyzeGroupData(
     return emptyReport(d.logError);
   }
 
-  if (opts.design === 'paired') {
+  if (isMatchedDesign(opts.design)) {
     const nRows = d.pairedMatrix?.length ?? 0;
     if (d.dropped > 0) {
       guardrails.push({
@@ -1091,7 +1178,7 @@ export function analyzeGroupData(
 
   // Pooled-residual normality (diagnostic only)
   let residuals: number[] = [];
-  if (opts.design === 'paired' && d.pairedMatrix) {
+  if (isMatchedDesign(opts.design) && d.pairedMatrix) {
     const M = d.pairedMatrix;
     const grand = mean(M.flat());
     const cm = names.map((_, j) => mean(M.map((r) => r[j])));
@@ -1150,18 +1237,29 @@ export function analyzeGroupData(
     });
   }
 
-  // Test selection from DESIGN
-  const rec = recommendTest(opts.design, opts.comparison, k);
-  const allowed = allowedTests(opts.design, k);
-  let effective: GroupTestChoice = selectedTest === 'auto' ? rec.test : selectedTest;
-  if (!allowed.includes(effective)) {
+  // Test selection from the DESIGN, through the decision tree
+  const { facts, provenance } = groupFacts(opts, k, declared);
+  const { outcome } = evaluate(facts, COMPARE_TREE);
+  const recTest: GroupTestChoice = outcome.kind === 'leaf' ? outcome.test : 'auto';
+  const allowed: GroupTestChoice[] = outcome.kind === 'leaf' ? ['auto', ...outcome.menu] : allowedTests(opts.design, k);
+  let effective: GroupTestChoice = selectedTest === 'auto' ? recTest : selectedTest;
+  if (effective !== 'auto' && !allowed.includes(effective)) {
     guardrails.push({
       level: 'info',
       topic: 'design',
       title: `${testLabel(effective)} does not fit this design`,
-      detail: `With ${k} ${opts.design === 'paired' ? 'matched' : 'independent'} groups it is not applicable; using ${testLabel(rec.test)} instead.`,
+      detail: `With ${k} ${isMatchedDesign(opts.design) ? 'matched' : 'independent'} groups it is not applicable; ${
+        recTest === 'auto' ? 'no test was run' : `using ${testLabel(recTest)} instead`
+      }.`,
     });
-    effective = rec.test;
+    effective = recTest;
+  }
+  if (outcome.kind === 'handoff') {
+    guardrails.unshift(
+      effective === 'auto'
+        ? { level: 'info', topic: 'design', title: 'Not analysed here: this design needs another method', detail: 'See "Why this test?" for the method, where to run it and what to export.' }
+        : { level: 'warn', topic: 'design', title: `Your design calls for another method, not ${testLabel(effective)}`, detail: 'You picked this test by hand. See "Why this test?" for the method the design needs.' }
+    );
   }
   if (effective === 'tost' && !(opts.tostMargin && opts.tostMargin > 0)) {
     guardrails.push({ level: 'warn', topic: 'design', title: 'Set an equivalence margin', detail: 'TOST needs a pre-specified margin (± raw units, or a ratio such as 1.25 on log scale) chosen from scientific or regulatory grounds before looking at the data.' });
@@ -1178,7 +1276,7 @@ export function analyzeGroupData(
     });
   }
 
-  let result = runTest(effective, d, names, opts);
+  let result = effective === 'auto' ? null : runTest(effective, d, names, opts);
   result = backTransform(result, opts.transform);
 
   if (result?.undefinedReason) {
@@ -1193,7 +1291,6 @@ export function analyzeGroupData(
     });
   }
 
-  const { facts, provenance } = groupFacts(opts, k, declared);
   const decision = buildTrace(facts, {
     provenance,
     transform: opts.transform,
@@ -1209,7 +1306,7 @@ export function analyzeGroupData(
   if (data.excluded.length) {
     const full = active.map((i) => data.valuesWithExcluded[i]);
     const d2 = prepare(full, opts);
-    if (!d2.logError) {
+    if (!d2.logError && effective !== 'auto') {
       const r2 = runTest(effective, d2, names, opts);
       sensitivityP = r2 && Number.isFinite(r2.pValue) ? r2.pValue : null;
       if (sensitivityP !== null && result && Number.isFinite(result.pValue)) {
@@ -1231,8 +1328,8 @@ export function analyzeGroupData(
     levene,
     outliers: [],
     esd,
-    recommendedTest: rec.test,
-    recommendationReason: rec.reason,
+    recommendedTest: recTest,
+    recommendationReason: decision.reason,
     effectiveTest: effective,
     result,
     guardrails,

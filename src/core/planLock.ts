@@ -73,6 +73,12 @@ const TWOWAY_FIELDS = new Set(['transform', 'comparison']);
 
 const norm = (v: unknown): unknown => (v === undefined || v === '' ? null : v);
 
+/**
+ * Group options added after plans could be locked. At their usual value they are left out, so a plan
+ * locked before they existed shows no deviation when they are set to that value.
+ */
+const IMPLICIT_GROUP_DEFAULTS: Record<string, unknown> = { response: 'continuous', question: 'difference', unitMatch: null };
+
 /** The settings that decide the result now, as flat paths with defaults filled in */
 export function planSettings(p: ExperimentProject): Record<string, unknown> {
   const out: Record<string, unknown> = { mode: p.mode };
@@ -81,6 +87,7 @@ export function planSettings(p: ExperimentProject): Record<string, unknown> {
     const merged = { ...SETTING_DEFAULTS[key], ...((p[key] as object | undefined) ?? {}) } as Record<string, unknown>;
     for (const f of Object.keys(merged).sort()) {
       if (p.mode === 'twoway' && !TWOWAY_FIELDS.has(f)) continue;
+      if (key === 'groupOptions' && f in IMPLICIT_GROUP_DEFAULTS && norm(merged[f]) === IMPLICIT_GROUP_DEFAULTS[f]) continue;
       out[`${key}.${f}`] = norm(merged[f]);
     }
   }

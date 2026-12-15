@@ -1,0 +1,32 @@
+{
+ "note": "Golden scenarios for the Compare Groups decision tree. Each vignette is a bench situation in words, with the facts it implies and the expected outcome. Facts left out take the usual value (measured value, one value per sample, independent, 2 groups, difference, all pairs). Domain sign-off: the project owner reviews this table once per tree version.",
+ "cases": [
+  {"id": "two_groups_basic", "vignette": "Cell viability in control vs treated wells, one well per independent culture, 6 cultures each.", "facts": {}, "expect": {"test": "welch"}},
+  {"id": "pseudorep_triplicate_wells", "vignette": "3 mice per group; each mouse's serum run in triplicate wells. Wells are averaged per mouse first.", "facts": {"unitMatch": "subsampled_equal"}, "expect": {"test": "welch"}},
+  {"id": "unequal_cells_per_animal", "vignette": "3 to 7 cells imaged per animal, 4 animals per group.", "facts": {"unitMatch": "subsampled_unequal"}, "expect": {"handoff": "h_mixed_unit"}},
+  {"id": "wells_in_plates_in_donors", "vignette": "Wells within plates within donors; plates differ in size.", "facts": {"unitMatch": "nested"}, "expect": {"handoff": "h_mixed_unit"}},
+  {"id": "donor_before_after", "vignette": "PBMCs from 8 donors, each measured untreated and stimulated.", "facts": {"structure": "repeated"}, "expect": {"test": "paired"}},
+  {"id": "donor_four_conditions", "vignette": "8 donors, each measured under 4 conditions.", "facts": {"structure": "repeated", "k": "3+"}, "expect": {"test": "rm_anova"}},
+  {"id": "plates_two_treatments", "vignette": "4 plates, each with vehicle and drug in randomized positions.", "facts": {"structure": "complete_block"}, "expect": {"test": "paired"}},
+  {"id": "plates_four_treatments", "vignette": "3 plates x 4 treatments, positions randomized on each plate.", "facts": {"structure": "complete_block", "k": "3+"}, "expect": {"test": "rcbd"}},
+  {"id": "days_vs_control", "vignette": "5 experiment days, each with control and 3 compounds; only compound vs control matters.", "facts": {"structure": "complete_block", "k": "3+", "comparisons": "vs_control"}, "expect": {"test": "rcbd"}},
+  {"id": "plates_missing_condition", "vignette": "6 plates, but not every treatment fits on every plate.", "facts": {"structure": "incomplete_block", "k": "3+"}, "expect": {"handoff": "h_incomplete_block"}},
+  {"id": "five_vs_control", "vignette": "Control plus 5 inhibitor doses, independent cultures, each dose vs control.", "facts": {"k": "3+", "comparisons": "vs_control"}, "expect": {"test": "dunnett"}},
+  {"id": "five_vs_control_unequal_sd", "vignette": "Same as five_vs_control, but SDs differ 4-fold. The test stays Dunnett; a check points to Welch t vs control.", "facts": {"k": "3+", "comparisons": "vs_control"}, "expect": {"test": "dunnett"}},
+  {"id": "three_strains_all_pairs", "vignette": "Three mouse strains, every pair of strains compared.", "facts": {"k": "3+"}, "expect": {"test": "welch_anova"}},
+  {"id": "histology_score_two", "vignette": "Fibrosis score 0-4 in sham vs injured animals.", "facts": {"response": "ordinal"}, "expect": {"test": "mann_whitney"}},
+  {"id": "histology_score_three", "vignette": "Fibrosis score 0-4 in sham and two injury models.", "facts": {"response": "ordinal", "k": "3+"}, "expect": {"test": "kruskal"}},
+  {"id": "pain_score_same_animal", "vignette": "Pain score in the same 10 animals before and after a drug.", "facts": {"response": "ordinal", "structure": "repeated"}, "expect": {"test": "wilcoxon"}},
+  {"id": "pain_score_four_times", "vignette": "Pain score in the same animals at 4 time points.", "facts": {"response": "ordinal", "structure": "repeated", "k": "3+"}, "expect": {"test": "friedman"}},
+  {"id": "mw_three_vs_three", "vignette": "Score in 3 vs 3 animals. Mann-Whitney is chosen, and its smallest possible p is 0.10, which the checks report.", "facts": {"response": "ordinal"}, "expect": {"test": "mann_whitney"}},
+  {"id": "tumor_take_yes_no", "vignette": "Tumour formed yes/no in 10 vs 10 mice.", "facts": {"response": "binary"}, "expect": {"handoff": "h_binary"}},
+  {"id": "colony_counts_small", "vignette": "Revertant colonies per plate, mostly 0-12.", "facts": {"response": "count_small"}, "expect": {"handoff": "h_counts"}},
+  {"id": "time_to_death", "vignette": "Days to humane end point; some mice survive the study.", "facts": {"response": "time_to_event"}, "expect": {"handoff": "h_survival"}},
+  {"id": "equivalence_new_lot", "vignette": "New reagent lot vs old lot; show equivalence within ±10% (margin set before the run).", "facts": {"question": "equivalence"}, "expect": {"test": "tost"}},
+  {"id": "equivalence_paired_method", "vignette": "Same 12 samples measured by the old and new method; show equivalence.", "facts": {"question": "equivalence", "structure": "repeated"}, "expect": {"test": "tost"}},
+  {"id": "equivalence_three_lots", "vignette": "Three reagent lots, all must be equivalent.", "facts": {"question": "equivalence", "k": "3+"}, "expect": {"handoff": "h_equiv_many"}},
+  {"id": "equivalence_scores", "vignette": "Show two staining protocols give equivalent 0-3 scores.", "facts": {"question": "equivalence", "response": "ordinal"}, "expect": {"handoff": "h_equiv_rank"}},
+  {"id": "ct_values_two_groups", "vignette": "Delta Ct (already log2) in control vs knock-down, 4 biological replicates each, on the linear scale.", "facts": {}, "expect": {"test": "welch"}},
+  {"id": "binary_beats_everything", "vignette": "Yes/no outcome in matched donors: the response decides first.", "facts": {"response": "binary", "structure": "repeated", "k": "3+"}, "expect": {"handoff": "h_binary"}}
+ ]
+}
