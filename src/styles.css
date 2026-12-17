@@ -243,7 +243,8 @@ body,
   display: none;
 }
 @media (min-width: 960px) {
-  .more-section {
+  .more-section,
+  .data-mode-gate-slot {
     grid-column: 1 / -1;
   }
   .more-toggle {
@@ -1230,4 +1231,11 @@ body,
   min-width: 0;
   font-size: 12.5px;
   padding: 6px 8px;
+}
+
+/* Phones show one part at a time; wide screens show all parts */
+@media (max-width: 959px) {
+  .desktop-only-col {
+    display: none;
+  }
 }

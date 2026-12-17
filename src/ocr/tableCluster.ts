@@ -62,6 +62,18 @@ export function cellFromToken(raw: string, confidence: number, bbox?: Normalized
   };
 }
 
+/**
+ * A desk, a shadow or a line is also "read" as text, with low confidence or as symbols only.
+ * Words with a digit stay unless the engine is close to guessing, so no number goes missing
+ * without a trace: the caller reports how many marks were left out.
+ */
+export function dropBackgroundWords(words: OcrWordBox[]): OcrWordBox[] {
+  return words.filter((w) => {
+    if (!/[\p{L}\p{N}]/u.test(w.text) && !/^[-–—+*]$/.test(w.text)) return false;
+    return w.confidence >= (/\d/.test(w.text) ? 0.2 : 0.35);
+  });
+}
+
 /** Cluster normalized OCR word boxes into a 2D table preserving blank cells */
 export function clusterWordsIntoTable(words: OcrWordBox[]): OcrCellResult[][] {
   const valid = words.filter((w) => w.text.trim().length > 0);

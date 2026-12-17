@@ -5,6 +5,7 @@
  * plots and the exports. Pure function: no React, easy to test.
  */
 
+import { dataMadeFor } from './dataMode';
 import { analyzeFactorial, type DoeResult } from './doe';
 import type { WhyView } from './decision/whyView';
 import { analyzeGroupData } from './hypothesis';
@@ -116,6 +117,8 @@ export function extractXY(data: RowAlignedData, positiveXOnly: boolean): XYData 
 
 export function runAnalysis(p: ExperimentProject | undefined): AnalysisBundle {
   if (!p) return EMPTY;
+  // The data was made for another mode: no result until the scientist says that it fits here
+  if (dataMadeFor(p)) return EMPTY;
   const mode: DecimalMode = p.numberFormat ?? 'auto';
   const out: AnalysisBundle = { ...EMPTY };
 
