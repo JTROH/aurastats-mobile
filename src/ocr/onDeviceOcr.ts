@@ -1,14 +1,17 @@
 /**
  * 100% On-Device Offline OCR Pipeline.
- * Pre-processes the captured lab photo on an offscreen canvas (grayscale + contrast boost),
- * extracts word bounding boxes locally using Tesseract.js (with a clean hook for native
- * Apple Vision / Google ML Kit Capacitor plugins), and clusters them into a CSV table.
+ * A table with printed lines is read cell by cell (gridDetect.ts, gridRead.ts). A table without
+ * lines is read as a whole page: the photo is pre-processed on an offscreen canvas (grayscale +
+ * contrast boost), Tesseract.js gives word boxes, and the boxes are clustered into a table.
  */
 
-import { createWorker } from 'tesseract.js';
+import { createWorker, PSM } from 'tesseract.js';
+import { findTableGrid, grayToPgm, type GrayImage } from './gridDetect';
+import { CHECK, readGrid, type Recognize } from './gridRead';
 import {
   annotateTableAnomalies,
   clusterWordsIntoTable,
+  dropBackgroundWords,
   ocrRowsToCSV,
 } from './tableCluster';
 import type { OcrTableResult, OcrWordBox } from './types';
@@ -66,6 +69,30 @@ export async function preprocessImageForOcr(
   };
 }
 
+/** Gray pixels of the photo, with more detail than the page scan (a cell is only a small part) */
+async function loadGray(imageDataUrl: string, crop?: CropRect): Promise<GrayImage> {
+  const img = await loadImage(imageDataUrl);
+  const sx = crop ? crop.x * img.naturalWidth : 0;
+  const sy = crop ? crop.y * img.naturalHeight : 0;
+  const sw = crop ? Math.max(1, crop.width * img.naturalWidth) : img.naturalWidth;
+  const sh = crop ? Math.max(1, crop.height * img.naturalHeight) : img.naturalHeight;
+  const scale = Math.min(1, 3200 / Math.max(sw, sh));
+  const width = Math.max(1, Math.round(sw * scale));
+  const height = Math.max(1, Math.round(sh * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
+  const rgba = ctx.getImageData(0, 0, width, height).data;
+  const data = new Uint8ClampedArray(width * height);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+  }
+  return { width, height, data };
+}
+
 /**
  * Where the OCR engine files are. scripts/copy-ocr-assets.mjs copies them into
  * public/tesseract/ at build time, so the app ships them and the scan needs no
@@ -98,13 +125,9 @@ export async function runOnDeviceTableOcr(
   onProgress?: (pct: number, status: string) => void
 ): Promise<OcrTableResult> {
   const t0 = performance.now();
-  onProgress?.(10, 'Preprocessing table image locally…');
-
-  const { processedDataUrl, width, height } = await preprocessImageForOcr(
-    imageDataUrl,
-    crop,
-    true
-  );
+  onProgress?.(10, 'Looking for the table lines…');
+  const gray = await loadGray(imageDataUrl, crop);
+  const grid = findTableGrid(gray);
 
   onProgress?.(25, 'Initializing offline OCR engine…');
   // Tesseract.js never settles createWorker() when the engine fails to load
@@ -127,7 +150,7 @@ export async function runOnDeviceTableOcr(
       cacheMethod: 'none',
       errorHandler: (e) => engineFailed(new Error(`The on-device OCR engine could not start: ${String(e)}`)),
       logger: (m) => {
-        if (m.status === 'recognizing text') {
+        if (!grid && m.status === 'recognizing text') {
           onProgress?.(25 + Math.round(m.progress * 65), 'Reading table cells offline…');
         }
       },
@@ -136,6 +159,33 @@ export async function runOnDeviceTableOcr(
   ]);
 
   try {
+    if (grid) {
+      const modes = { block: PSM.SINGLE_BLOCK, line: PSM.SINGLE_LINE, char: PSM.SINGLE_CHAR };
+      const recognize: Recognize = async (img, { layout, digitsOnly }) => {
+        await worker.setParameters({
+          tessedit_pageseg_mode: modes[layout],
+          tessedit_char_whitelist: digitsOnly ? '0123456789.,-' : '',
+        });
+        const { data } = await worker.recognize(new Blob([grayToPgm(img)]));
+        return { text: data.text, confidence: Math.max(0, Math.min(1, (data.confidence ?? 0) / 100)) };
+      };
+      const cells = await readGrid(gray, grid, recognize, (done) =>
+        onProgress?.(25 + Math.round(done * 65), 'Reading table cells offline…')
+      );
+      const table = annotateTableAnomalies(cells);
+      const toCheck = table.rows.flat().filter((c) => c.warning?.startsWith(CHECK)).length;
+      return {
+        engine: 'on-device',
+        rows: table.rows,
+        csv: ocrRowsToCSV(table.rows),
+        suggestedMode: table.suggestedMode,
+        modeReason: table.modeReason,
+        notes: [`Found a table with lines: ${grid.rows} rows, ${grid.cols} columns.`, ...(toCheck ? [`${toCheck} number(s) were hard to read. Check the amber cells.`] : []), ...table.notes],
+        elapsedMs: Math.round(performance.now() - t0),
+      };
+    }
+
+    const { processedDataUrl, width, height } = await preprocessImageForOcr(imageDataUrl, crop, true);
     const res = await worker.recognize(processedDataUrl, {}, { blocks: true });
     const words: OcrWordBox[] = [];
 
@@ -162,8 +212,11 @@ export async function runOnDeviceTableOcr(
     }
 
     onProgress?.(95, 'Reconstructing columns & checking decimals…');
-    const rawTable = clusterWordsIntoTable(words);
-    const { rows, suggestedMode, modeReason, notes } = annotateTableAnomalies(rawTable);
+    const kept = dropBackgroundWords(words);
+    const { rows, suggestedMode, modeReason, notes } = annotateTableAnomalies(clusterWordsIntoTable(kept));
+    if (words.length > kept.length) {
+      notes.push(`Left out ${words.length - kept.length} mark(s) that do not look like text. Compare the table with the photo.`);
+    }
     const csv = ocrRowsToCSV(rows);
 
     return {

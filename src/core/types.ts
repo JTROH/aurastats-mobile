@@ -117,6 +117,8 @@ export interface ExperimentProject {
   title: string;
   notes?: string;
   mode: AnalysisMode;
+  /** The mode the data was made for (see core/dataMode.ts). Missing: the same as `mode` */
+  dataMode?: AnalysisMode;
   testChoice: GroupTestChoice;
   columns: DataColumn[];
   spcConfig?: SpcConfig;

@@ -76,6 +76,7 @@ export const SETTING_LABELS: Record<string, string> = {
   'powerConfig.alpha': 'α',
   'powerConfig.targetPower': 'Target power',
   numberFormat: 'Decimal format',
+  dataMode: 'Data used for',
 };
 
 /**
@@ -178,6 +179,9 @@ export function describeEvent(e: LogEvent): EventText {
       return { title: `Restored ${show(d.col)}, row ${show(d.row)} (value ${show(d.value)})`, lines: [] };
     case 'setting_changed': {
       const path = String(d.path);
+      if (path === 'dataMode') {
+        return { title: `Data made for ${MODE_LABELS[d.from as AnalysisMode] ?? show(d.from)} is now used for ${MODE_LABELS[d.to as AnalysisMode] ?? show(d.to)}`, lines: [] };
+      }
       return { title: `${SETTING_LABELS[path] ?? path}: ${show(d.from)} → ${show(d.to)}`, lines: [] };
     }
     case 'test_changed':

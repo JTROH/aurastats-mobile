@@ -20,6 +20,7 @@ import {
 import { Charts } from './components/Charts';
 import { AdvisorFlow } from './components/AdvisorFlow';
 import { CodeExportPanel } from './components/CodeExportPanel';
+import { DataModeGate } from './components/DataModeGate';
 import { DataGrid } from './components/DataGrid';
 import { PowerPlannerPanel } from './components/PowerPlannerPanel';
 import { MoreTools } from './components/MoreTools';
@@ -33,6 +34,7 @@ import { ScanModal } from './components/ScanModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StepLogCard } from './components/StepLogCard';
 import { matrixToColumns, parseSpreadsheetFile } from './core/csv';
+import { dataMadeFor, modePatch } from './core/dataMode';
 import { stripModes } from './core/modeMenu';
 import { runAnalysis } from './core/pipeline';
 import { DEFAULT_POWER_CONFIG } from './core/power';
@@ -185,6 +187,9 @@ export const App: React.FC = () => {
   // Every mode goes through one parser + analysis pipeline (see core/pipeline.ts)
   const bundle = useMemo(() => runAnalysis(activeProject), [activeProject]);
 
+  // Set when the data was made for another mode: the choice card replaces the table and the results
+  const madeFor = activeProject ? dataMadeFor(activeProject) : null;
+
   // First look: a valid result stays on screen with no change to the project for a dwell time
   // (longer on wide screens). The timer does not run while the user types in the data grid,
   // while a modal covers the screen, or while the app is in the background; any edit restarts it.
@@ -199,7 +204,8 @@ export const App: React.FC = () => {
     const io = new IntersectionObserver(([entry]) => setResultsVisible(entry.isIntersecting), { threshold: 0.1 });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+    // The choice card removes the results from the page, so watch them again when they come back
+  }, [madeFor]);
   useEffect(() => {
     const onVis = () => setPageHidden(document.visibilityState === 'hidden');
     document.addEventListener('visibilitychange', onVis);
@@ -293,6 +299,7 @@ export const App: React.FC = () => {
         {
           title: file.name.replace(/\.[^.]+$/, ''),
           columns: cols,
+          dataMode: undefined,
         },
         {
           // One event for the whole import, with a fingerprint of the source file
@@ -357,10 +364,27 @@ export const App: React.FC = () => {
   };
 
   const pickMode = (mode: AnalysisMode) => {
+    if (mode === activeProject.mode) return;
+    const patch = modePatch(activeProject, mode);
     updateActiveProject(
-      mode === 'power' ? { mode, powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG } } : { mode }
+      mode === 'power' ? { ...patch, powerConfig: activeProject.powerConfig ?? { ...DEFAULT_POWER_CONFIG } } : patch
     );
     setInterpolatedPoint(null);
+  };
+
+  /** The scientist says that the data fits the mode on screen; the step log records it */
+  const keepDataHere = () => {
+    if (!madeFor) return;
+    const { mode } = activeProject;
+    updateActiveProject({ dataMode: mode }, { extra: [{ kind: 'setting_changed', detail: { path: 'dataMode', from: madeFor, to: mode } }] });
+  };
+
+  /** A new empty table for the mode on screen; this project goes back to the mode of its data */
+  const startEmptyTable = () => {
+    if (!madeFor) return;
+    const { mode } = activeProject;
+    pickMode(madeFor);
+    handleCreateProject(mode);
   };
 
   /** "More": its own tab on phones, a section at the bottom on wide screens */
@@ -503,13 +527,22 @@ export const App: React.FC = () => {
         )}
 
         <div className="desktop-split">
+          {madeFor && (
+            <div className={`data-mode-gate-slot ${mobileTab === 'more' ? 'desktop-only-col' : ''}`}>
+              <DataModeGate
+                mode={activeProject.mode}
+                madeFor={madeFor}
+                onBack={() => pickMode(madeFor)}
+                onUseHere={keepDataHere}
+                onNewTable={startEmptyTable}
+              />
+            </div>
+          )}
+
+          {!madeFor && (
+          <>
           {/* Left Pane (Phone 'data' tab OR always visible on Tablet/Desktop) */}
           <section className={mobileTab === 'data' ? '' : 'desktop-only-col'}>
-            <style>{`
-              @media (max-width: 959px) {
-                .desktop-only-col { display: none; }
-              }
-            `}</style>
             {/* A locked plan stays in sight; locking one is under "More" */}
             {activeProject.plan && <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} />}
             {activeProject.mode === 'power' ? (
@@ -682,6 +715,9 @@ export const App: React.FC = () => {
             </section>
           )}
 
+          </>
+          )}
+
           {/* Less-used parts: the "More" tab on phones, a folded section at the bottom on wide screens */}
           <section ref={moreRef} className={`more-section ${mobileTab === 'more' ? '' : 'desktop-only-col'}`} aria-label="More">
             <MoreTools
@@ -695,11 +731,11 @@ export const App: React.FC = () => {
               }}
               planLocked={!!activeProject.plan}
             >
-              {!activeProject.plan && (
+              {!activeProject.plan && !madeFor && (
                 <PlanLockCard project={activeProject} bundle={bundle} projects={projects} onLock={lockPlan} onFormOpenChange={setPlanFormOpen} />
               )}
               <StepLogCard project={activeProject} />
-              <ReceiptPanel project={activeProject} onExported={logExport} />
+              {!madeFor && <ReceiptPanel project={activeProject} onExported={logExport} />}
             </MoreTools>
           </section>
         </div>
